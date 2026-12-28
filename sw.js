@@ -8,6 +8,7 @@ const APP_SHELL = [
   './css/data.css',
   './js/app.js',
   './js/data-ui.js',
+  './js/day-sheets.js',
   './js/db.js',
   './js/store.js',
   './js/ai-reader.js',
