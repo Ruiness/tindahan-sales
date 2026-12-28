@@ -36,11 +36,11 @@ test('install: manifest has name, start, standalone display, colors and icons', 
   assert.ok(has('512x512', 'maskable'), 'maskable 512 icon is in the manifest and on disk');
 
   const html = read('index.html');
-  assert.match(html, /<link rel="manifest" href="\.\/manifest\.webmanifest">/);
-  assert.match(html, /<link rel="apple-touch-icon" href="\.\/icons\/apple-touch-icon\.png">/);
+  assert.ok(html.includes('<link rel="manifest" href="./manifest.webmanifest">'), 'manifest is linked');
+  assert.ok(html.includes('<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">'), 'apple-touch-icon is linked');
   assert.ok(existsSync(new URL('icons/apple-touch-icon.png', root)), 'apple-touch-icon.png exists');
-  assert.match(html, /<meta name="theme-color" content="#c2410c">/);
-  assert.match(html, /viewport-fit=cover/);
+  assert.ok(html.includes('<meta name="theme-color" content="#c2410c">'), 'theme-color meta');
+  assert.ok(html.includes('viewport-fit=cover'), 'viewport covers the safe areas');
   for (const css of ['styles.css', 'data.css', 'help.css', 'install.css']) {
     assert.ok(html.includes(`href="./css/${css}"`), `${css} is loaded`);
     assert.ok(html.indexOf(`css/${css}`) < html.indexOf('js/app.js'), `${css} loads before the app script`);
@@ -51,9 +51,9 @@ test('install: manifest has name, start, standalone display, colors and icons', 
 test('install: safe-area rules cover the header, main area, floating tab bar and toast', () => {
   const css = read('css/install.css');
   const block = (selector) => {
-    const m = new RegExp(`${selector.replace('.', '\\.')}\\s*\\{([^}]*)\\}`).exec(css);
-    assert.ok(m, `${selector} rule exists in install.css`);
-    return m[1];
+    const start = css.indexOf(`${selector} {`);
+    assert.ok(start >= 0, `${selector} rule exists in install.css`);
+    return css.slice(start, css.indexOf('}', start));
   };
   const header = block('.app-header');
   assert.ok(header.includes('env(safe-area-inset-top)'));
@@ -78,7 +78,13 @@ test('install: service worker caches every app file, and the cache version is v8
   assert.ok(version, 'CACHE_VERSION is set');
   assert.equal(version[1], 'tindahan-sales-v8');
   // entries are the './...' strings in the APP_SHELL list
-  const shell = [...sw.matchAll(/'\\.\/([^']*)'/g)].map((m) => m[1]).filter((p) => p !== '');
+  const shell = sw.split('\n').map((line) => line.trim()).filter((line) => line.startsWith("'./")).map((line) => {
+    const text = line.slice(3);
+    if (text.endsWith("',")) return text.slice(0, -2);
+    if (text.endsWith("'")) return text.slice(0, -1);
+    return text;
+  }).filter((p) => p !== '');
+  assert.ok(shell.includes('index.html'), 'index.html is cached');
   for (const file of readdirSync(new URL('js/', root)).filter((f) => f.endsWith('.js'))) {
     assert.ok(shell.includes(`js/${file}`), `sw.js caches js/${file}`);
   }
@@ -86,7 +92,6 @@ test('install: service worker caches every app file, and the cache version is v8
     assert.ok(shell.includes(`css/${file}`), `sw.js caches css/${file}`);
   }
   for (const file of [
-    'index.html',
     'manifest.webmanifest',
     'icons/icon-192.png',
     'icons/icon-512.png',
