@@ -72,7 +72,7 @@ export function createScanUi(ctx) {
   function showPicker() {
     openSheet(`
       ${head('Scan photo')}
-      <p class="sheet-sub">Take a photo of the notebook page, or pick one from your gallery. You check the list before it is saved.</p>
+      <p class="sheet-sub">Take a photo of the page, or pick one from the gallery. You check the list before it is saved.</p>
       <div class="sheet-actions">
         <button type="button" class="btn btn-primary btn-big btn-block" data-scan-camera data-autofocus>${icon('camera')}<span>Take photo</span></button>
         <button type="button" class="btn btn-outline btn-big btn-block" data-scan-gallery>${icon('photo')}<span>Choose from gallery</span></button>
