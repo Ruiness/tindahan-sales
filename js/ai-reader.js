@@ -1,28 +1,24 @@
 // Photo reader for the notebook page.
-// Step 1: this is a stub. No AI runs and nothing is sent over the internet.
-//
-// Step 2 connects the online AI model here:
-//   1. The Scan photo button calls readPagePhoto(file) with one photo.
-//   2. The model returns lines like { rawText, name, count, price, confidence, unsure }.
-//   3. The app checks those lines against the saved price list (store.js).
-//   4. The app asks a small yes/no question only for unsure lines.
-//   5. The user confirms, and the day is saved as a normal day with source: 'scan'.
-//
-// Keep the function names below. The UI checks isReaderAvailable() before it
-// calls readPagePhoto(), so the "Coming soon" message goes away as soon as
-// isReaderAvailable() returns true.
+// Step 2: the browser sends one downscaled photo to Google Gemini with the
+// key that the user saved in Settings. Matching and questions happen in scan.js.
+import { preparePhoto } from './photo.js';
+import { requestPageRead, ReaderError } from './gemini.js';
 
-export const READER_STATUS = 'coming-soon';
+export const READER_STATUS = 'ready';
 
 export function isReaderAvailable() {
-  return false;
+  return true;
 }
 
 /**
  * Read one photo of a notebook page.
- * @param {File|Blob} _file Photo of the page.
- * @returns {Promise<{ lines: Array<{ rawText: string, name: string|null, count: number|null, price: number|null, confidence: number, unsure: boolean }> }>}
+ * @param {File|Blob} file Photo picked from camera or gallery.
+ * @param {{ apiKey: string, fetchImpl?: typeof fetch, signal?: AbortSignal }} options
+ * @returns {Promise<{ photo: { dataUrl: string, base64: string, mimeType: string, width: number, height: number }, text: string }>}
  */
-export async function readPagePhoto(_file) {
-  throw new Error('The photo reader is coming soon.');
+export async function readPagePhoto(file, { apiKey, fetchImpl = fetch, signal = undefined } = {}) {
+  if (!String(apiKey || '').trim()) throw new ReaderError('no-key', 'Add your key in Settings first.');
+  const photo = await preparePhoto(file);
+  const text = await requestPageRead({ apiKey, photo, fetchImpl, signal });
+  return { photo, text };
 }
