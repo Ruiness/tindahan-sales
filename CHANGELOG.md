@@ -1,6 +1,6 @@
 # What changed: 28 December 2026
 
-Tonight's work on Tindahan Sales is in `main`, commits `55f9d80` to `72fc986` (21 commits). No stored data shapes changed. The offline cache is now **v9**.
+Tonight's work on Tindahan Sales is in `main`, commits `55f9d80` to `affc999`. No stored data shapes changed. The offline cache is now **v10**.
 
 ## Design (`55f9d80` to `babd907`)
 
@@ -39,11 +39,18 @@ Tonight's work on Tindahan Sales is in `main`, commits `55f9d80` to `72fc986` (2
 - A new read-only **This month so far** card under the Today total: total sales and items sold for the month, best day (date and amount), average per open day, and the top 5 items by amount with how many were sold, the amount and a short bar.
 - On a month with no saved days it shows the existing empty state. No chart library and no canvas. No new settings and no new data.
 
+## Undo for a delete (`c4cd347` to `affc999`)
+
+- Deleting an item from a day shows a small **Deleted. Undo** toast at the bottom for about 6 seconds.
+- Tap **Undo** to put the item back exactly as it was: same count, same total, same photo if the day had one.
+- If the item was the last one on that day, the day is removed. **Undo** puts the whole day back.
+- There is one undo at a time. If the toast goes away, the delete stays. Nothing new is stored.
+
 ## Tests and checks
 
-- 74 Node tests pass (`node --test tests/*.test.mjs`): scan logic, Gemini calls, CSV export, backup, guide and Help, offline and install, month report.
+- 77 Node tests pass (`node --test tests/*.test.mjs`): scan logic, Gemini calls, CSV export, backup, guide and Help, offline and install, month report, undo.
 - The app was checked in real Chromium at 320, 375 and 1280 px. The Gemini call was mocked for the scan checks. Screenshots are in `qa/` on Rui's computer only; they are not in the repo.
-- The offline cache is `tindahan-sales-v9` with 28 files. Every app file is in the list.
+- The offline cache is `tindahan-sales-v10` with 30 files. Every app file is in the list.
 
 ## For Rui in the morning
 
