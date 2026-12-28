@@ -1,0 +1,37 @@
+/* Undo in the toast: "Deleted." with one small warm Undo button. */
+
+.toast.is-undo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px 8px 20px;
+  pointer-events: auto;
+}
+
+.toast.is-undo > span {
+  flex: 1;
+  text-align: left;
+}
+
+.toast-undo {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 999px;
+  background: linear-gradient(140deg, #f6a23c, #e07a1f);
+  color: #3a1a06;
+  font-family: inherit;
+  font-weight: 800;
+  font-size: 0.95rem;
+  cursor: pointer;
+  flex: none;
+}
+
+.toast-undo:active {
+  transform: scale(0.97);
+}
+
+.toast-undo:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
