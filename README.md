@@ -90,6 +90,21 @@ The price list. Each item has one saved price that is used again on later days.
   - **Total per item**: sales for each item, highest amount first.
 - **History of saved days**: tap a day to open it on the Day screen.
 
+### Look and feel
+
+The app has one warm, friendly look on every screen and sheet.
+
+- **Colours**: warm cream background, deep orange for the main buttons and the total card, white cards with soft shadows, dark brown text. Text contrast is strong, so it is easy to read in a dim shop at closing time. The font is the phone's own font, so nothing is loaded from another site.
+- **Numbers first**: the day total is the biggest number on the screen. The same orange total card is used on the Day screen and the Dashboard.
+- **One main action per screen**: on Day, **Scan photo** is the big orange card with the camera icon. **Add item** is the white card below it.
+- **Cards**: items, prices, best sellers and saved days are rounded cards with clear names and bold amounts. Saved days in History get a small calendar badge (month and day).
+- **Tabs**: the bottom tab bar floats in a rounded white bar. The active tab is filled orange with white text and icon, so it is clear where you are. The tab bar is hidden in Settings.
+- **Buttons**: every button is at least 44 px tall and most are 48 to 66 px. On each item, **−** and **+** are 48 px round buttons; **+** has a soft orange tint because it adds. Empty lists show a friendly icon badge and a short hint.
+- **Sheets**: sheets slide up from the bottom on the phone and sit in the middle on a wide screen. **Yes** / **Change** answers are big side-by-side buttons.
+- **Reading the photo**: the waiting sheet shows a camera in a turning orange ring and a moving progress bar. When Google is busy, the note says it is trying again.
+- **Small celebration**: a white card with a green check and a few dots pops up for about 2 seconds when a day is saved (after **Save day** in the scan review, or when the first item is added to an empty day). It never blocks taps.
+- **Motion**: all motion is short and subtle. If **Reduce motion** is on in the phone settings, animations are turned off, the dots are hidden, and the check card just fades.
+
 ### Sample data
 
 On the first open, the app loads example items and three example days. They have a blue **Sample** label and a blue notice at the top.
@@ -113,7 +128,7 @@ node --test tests/*.test.mjs
 - `tests/scan.test.mjs`: reading the model answer, dates, names, matching, each rule (same price, price change, unsure name with guess and price hint, alias reuse, size question for two prices, new item name and price, same item on two lines, missing count), review edits, and the Dec 28 2026 page from `test-cases.md`.
 - `tests/gemini.test.mjs`: the request shape (inline image, JSON schema), the key only in the `x-goog-api-key` header (never in the URL or body), thinking parts skipped, the retry on busy (5xx) or dropped connections, and the friendly errors for a bad key, quota, server and network problems.
 
-The screens, the scan flow and the review were also checked in a real browser (Chromium) at 320 px, 375 px and desktop width, with the Gemini call mocked.
+The screens and sheets (Day, Prices, Dashboard, Settings, Add item, Edit item, New item, confirm, no-key, picker, reading, questions, review, and the day-saved celebration) were also checked in a real browser (Chromium) at 320 px, 375 px and 1280 px, with the Gemini call mocked. The mocked scan flow was run from photo pick to **Save day**: busy retry, questions, review, save and the check card. Reduced motion was checked too. Screenshots are in `qa/design-*.png` (not part of this repository).
 
 ## Files
 
