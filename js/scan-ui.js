@@ -3,6 +3,7 @@
 import * as store from './store.js';
 import { createScanSession } from './scan.js';
 import { readPagePhoto } from './ai-reader.js';
+import { OFFLINE_SCAN_MESSAGE, OFFLINE_PHOTO_KEPT, OFFLINE_SAVED_OK, isOffline } from './offline.js';
 
 const money = store.money;
 
@@ -21,6 +22,7 @@ export function createScanUi(ctx) {
   let current = null;   // { session, photo, token }
   let token = 0;        // older requests and stopped scans are ignored
   let editLineId = null;
+  let keptFile = null;  // the picked photo, kept so a read that fails offline can be retried
 
   function openSheet(html, onMount, opts = {}) {
     const old = overlay;
@@ -45,7 +47,17 @@ export function createScanUi(ctx) {
     let key = '';
     try { key = await store.getApiKey(); } catch { key = ''; }
     if (!key) {
+      keptFile = null;
       showNoKey();
+      return;
+    }
+    if (isOffline(typeof navigator !== 'undefined' ? navigator : null)) {
+      showOffline();
+      return;
+    }
+    // A photo picked before is retried without picking it again.
+    if (keptFile) {
+      handleFile(keptFile);
       return;
     }
     showPicker();
@@ -95,6 +107,31 @@ export function createScanUi(ctx) {
     });
   }
 
+  // No internet. The picked photo stays in keptFile, so nothing is lost.
+  function showOffline() {
+    const hasPhoto = !!keptFile;
+    openSheet(`
+      ${head('No internet')}
+      <div class="scan-hero">${icon('camera')}</div>
+      <p class="scan-lead">${esc(OFFLINE_SCAN_MESSAGE)}</p>
+      <p class="sheet-sub">${esc(hasPhoto ? OFFLINE_PHOTO_KEPT : OFFLINE_SAVED_OK)}</p>
+      <div class="sheet-actions">
+        <button type="button" class="btn btn-primary btn-big btn-block" data-scan-offline-retry data-autofocus>Try again</button>
+        ${hasPhoto ? '<button type="button" class="btn btn-outline btn-big btn-block" data-scan-offline-new>Choose another photo</button>' : ''}
+        <button type="button" class="btn btn-ghost btn-big btn-block" data-close>Close</button>
+      </div>
+    `, (sheet) => {
+      sheet.querySelector('[data-scan-offline-retry]').addEventListener('click', () => {
+        if (keptFile) handleFile(keptFile);
+        else start();
+      });
+      const newBtn = sheet.querySelector('[data-scan-offline-new]');
+      if (newBtn) {
+        newBtn.addEventListener('click', () => { keptFile = null; showPicker(); });
+      }
+    });
+  }
+
   // ---------- reading the photo ----------
 
   function showProcessing(activeToken, controller) {
@@ -121,6 +158,7 @@ export function createScanUi(ctx) {
           onConfirm: () => {
             if (activeToken === token) token += 1;
             current = null;
+            keptFile = null;
             if (controller) { try { controller.abort(); } catch { /* ignore */ } }
             ctx.closeAllModals();
             ctx.showToast('Stopped.');
@@ -132,6 +170,12 @@ export function createScanUi(ctx) {
 
   async function handleFile(file) {
     editLineId = null;
+    keptFile = file;
+    if (isOffline(typeof navigator !== 'undefined' ? navigator : null)) {
+      current = null;
+      showOffline();
+      return;
+    }
     const activeToken = ++token;
     let controller = null;
     try { controller = new AbortController(); } catch { controller = null; }
@@ -163,6 +207,7 @@ export function createScanUi(ctx) {
         aliases,
       });
       current = { session, photo: result.photo, token: activeToken };
+      keptFile = null;
       if (session.empty) {
         showEmpty();
         return;
@@ -170,6 +215,13 @@ export function createScanUi(ctx) {
       askNext();
     } catch (err) {
       if (activeToken !== token) return;
+      if (err?.code === 'network') {
+        // The connection dropped or the phone went offline. Keep the photo for Try again.
+        current = null;
+        showOffline();
+        return;
+      }
+      keptFile = null;
       showError(err);
     }
   }
@@ -562,6 +614,7 @@ export function createScanUi(ctx) {
       onConfirm: () => {
         current = null;
         editLineId = null;
+        keptFile = null;
         token += 1;
         ctx.closeAllModals();
       },
