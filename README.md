@@ -6,7 +6,7 @@ This is **step 2**: the app core plus the online AI photo reader. You take a pho
 
 Settings also saves one month of sales to a spreadsheet (CSV) and backs up all data on the phone to one JSON file, with a restore.
 
-On a new phone, a short 3-step guide shows how to start. Settings also has a short Help card, and the Day screen has a quiet **Send today's total** button. The Dashboard has a read-only **This month so far** report card.
+On a new phone, a short 3-step guide shows how to start. Settings also has a short Help card, and the Day screen has a quiet **Send today's total** button. The Dashboard has a read-only **This month so far** report card. A delete can be undone for a few seconds.
 
 ## Open the app
 
@@ -65,6 +65,7 @@ This is the daily sales list.
 - **Scan photo**: read a photo of the notebook page (see below).
 - **Add item**: pick an item from your price list and set how many were sold. Or type a new name to add a new item. The price is saved in the price list for later days.
 - On each item: **−** and **+** change how many were sold. **Edit** changes the name, price or count, or deletes the item from that day.
+- **Undo a delete**: when you delete an item from a day, a small **Deleted. Undo** toast shows at the bottom for about 6 seconds. Tap **Undo** to put the item back exactly as it was (same count, same total, same photo if the day had one). If the item was the last one on that day, the day is removed and **Undo** puts the whole day back. There is one undo at a time. If the toast goes away, the delete stays.
 - Every change is saved at once on the phone. A day with items is a saved day. A day with no items is not saved.
 
 ### Scan photo (the AI reader)
@@ -217,8 +218,9 @@ node --test tests/*.test.mjs
 - `tests/export.test.mjs`: the CSV rows (date order, month filter, sample days left out, rounding, quoting, formula guard, no-count rows, BOM and CRLF), the file name and the month list.
 - `tests/backup.test.mjs`: the backup file contents, the round trip (build → JSON → parse keeps every record the same), the Google key left out and stripped, the summary counts, and the plain errors for bad, damaged or newer files.
 - `tests/help.test.mjs`: the 3 guide steps (plain words), when the guide shows (new phone only), the 6 Help answers (short, with the backup and spreadsheet links), and the share message text.
-- `tests/install.test.mjs`: the offline message and offline check, the manifest (name, short name, start, standalone, colours, 192 and 512 icons plus maskable), the apple-touch-icon, the safe-area rules, and that the service worker cache lists every app file (cache version v9).
+- `tests/install.test.mjs`: the offline message and offline check, the manifest (name, short name, start, standalone, colours, 192 and 512 icons plus maskable), the apple-touch-icon, the safe-area rules, and that the service worker cache lists every app file (cache version v10).
 - `tests/month-report.test.mjs`: the month report maths (total, item count, open days, best day with ties, average per open day, top 5 order with ties, bar percent), the empty month, and the card text.
+- `tests/undo.test.mjs`: the undo snapshot is a deep copy, a deleted line restores the day exactly (same ids, photo and timestamps), the last line restores the whole day, the 6 second limit, and bad day records are refused.
 
 The screens and sheets (Day, Prices, Dashboard, Settings, Add item, Edit item, New item, confirm, no-key, picker, reading, questions, review, and the day-saved celebration) were also checked in a real browser (Chromium) at 320 px, 375 px and 1280 px, with the Gemini call mocked. The mocked scan flow was run from photo pick to **Save day**: busy retry, questions, review, save and the check card. Reduced motion was checked too. Screenshots are in `qa/design-*.png` (not part of this repository).
 
@@ -226,9 +228,11 @@ The Settings backup and export screens (spreadsheet card, backup card, restore c
 
 The first-run guide (all 3 cards, **Next**, **Skip**, **Done**, **Open Settings**), the Help card (each answer in 2 lines) and **Send today's total** were checked in real Chromium at 320 px and 375 px. The share sheet path was checked with a stub for `navigator.share` (the ready message is passed as `text`); the copy fallback was checked with no share sheet (text copied, toast shown), and a cancelled share leaves the screen quiet. A mocked scan ran again from photo pick to **Save day** (busy retry, price change question, new item names, missing count, review, save), then the shared text used the real day total. Screenshots are in `qa/help-*.png` (not part of this repository).
 
-The offline and standalone checks were run in real Chromium at 375 px with the service worker active (cache `tindahan-sales-v9`, 28 files). After one online load, the network was turned off and the page reloaded: the app opened from the cache, Day, Prices, Dashboard and History showed saved data, and adding an item, **+** and **Edit** worked offline. **Scan photo** offline showed the **No internet** sheet. A scan started online with the connection cut mid-request retried twice, then kept the photo; **Try again** while still offline showed the same sheet with no request, and **Try again** online read the kept photo (review and **Save day** worked). This Chromium cannot emulate phone safe-area insets, so the safe-area layout was checked by serving the same CSS with the `env()` values of a notched phone (portrait 47 px top, 34 px bottom; landscape 44 px sides, 21 px bottom): the header, main area, floating tab bar and toast stayed inside the safe area with no sideways scroll. Screenshots are in `qa/offline-*.png` and `qa/install-*.png` (not part of this repository).
+The offline and standalone checks were run in real Chromium at 375 px with the service worker active (cache `tindahan-sales-v10`, 30 files). After one online load, the network was turned off and the page reloaded: the app opened from the cache, Day, Prices, Dashboard and History showed saved data, and adding an item, **+** and **Edit** worked offline. **Scan photo** offline showed the **No internet** sheet. A scan started online with the connection cut mid-request retried twice, then kept the photo; **Try again** while still offline showed the same sheet with no request, and **Try again** online read the kept photo (review and **Save day** worked). This Chromium cannot emulate phone safe-area insets, so the safe-area layout was checked by serving the same CSS with the `env()` values of a notched phone (portrait 47 px top, 34 px bottom; landscape 44 px sides, 21 px bottom): the header, main area, floating tab bar and toast stayed inside the safe area with no sideways scroll. Screenshots are in `qa/offline-*.png` and `qa/install-*.png` (not part of this repository).
 
 The Dashboard **This month so far** card was checked in real Chromium at 320 px and 375 px with the sample data (3 days in December 2026: ₱527.00, 12 items, 53 sold, best day ₱226.00, average ₱175.67, top 5 with bars) and with an empty December (sample data cleared, and only a November day on the phone): the card showed the existing empty state, with no canvas, no sideways scroll and no console errors. Screenshots are in `qa/report-*.png` (not part of this repository).
+
+The undo toast was checked in real Chromium at 375 px: deleting Skyflakes (3 sold, ₱24) from today showed **Deleted. Undo**; **Undo** put it back with the same count and total (₱102 to ₱126) and said **Put back.**. Deleting the only line of a day with a photo removed the whole day and showed the empty state; **Undo** put the day back with the same line id, the same photo and the same timestamps. After 6 seconds the toast closed and the deleted line stayed gone. No console errors. Screenshots are in `qa/undo-*.png` (not part of this repository).
 
 ## Files
 
@@ -238,6 +242,7 @@ css/styles.css          All styles (mobile-first)
 css/data.css            Styles for the backup and export cards and the restore sheets
 css/help.css            Styles for the first-run guide, the Help card and the quiet share button
 css/report.css          Styles for the Dashboard "This month so far" card
+css/undo.css            Styles for the Deleted. Undo toast
 css/install.css         Phone safe-area rules for standalone mode (notch, home bar)
 js/app.js               Screens and buttons (Day, Prices, Dashboard, Settings)
 js/scan-ui.js           Scan photo sheets: picker, reading, questions, review, save
@@ -254,12 +259,13 @@ js/day-sheets.js        Add item, edit line and price list sheets (built for app
 js/help.js              Guide steps, Help answers, share text, and when the guide shows (pure)
 js/help-ui.js           Guide sheet, Help card and the share button wiring
 js/month-report.js      Month report maths and card HTML for the Dashboard (pure)
+js/undo.js              Undo snapshot and restore rules for a delete (pure)
 js/offline.js           Offline message and offline check for the photo reader (pure)
-sw.js                   Service worker (offline cache of the app files, cache v9)
+sw.js                   Service worker (offline cache of the app files, cache v10)
 manifest.webmanifest    PWA manifest (name, icons, colors)
 icons/                  App icons (made with tools/make-icons.py)
 tools/make-icons.py     Draws the icons with plain Python
-tests/                  Node tests for scan logic, Gemini calls, CSV export, backup, help, install, offline and the month report
+tests/                  Node tests for scan logic, Gemini calls, CSV export, backup, help, install, offline, the month report and undo
 ```
 
 ### Saved data shape
@@ -273,7 +279,7 @@ tests/                  Node tests for scan logic, Gemini calls, CSV export, bac
 - Photo: `{ id, date, dataUrl, mimeType, width, height, createdAt }` in the `photos` store. `dataUrl` is a shrunk JPEG (longest edge 1800 px).
 - Meta: `{ key: "geminiKey", value: "<your key>" }`, `{ key: "seeded", value: true }` and `{ key: "guideSeen", value: true }` in the `meta` store.
 
-The saved data shapes above are unchanged by the export, backup and help work. The only new record is the `guideSeen` meta flag. The month report card and the offline work add no stored data at all.
+The saved data shapes above are unchanged by the export, backup and help work. The only new record is the `guideSeen` meta flag. The month report card, the undo toast and the offline work add no stored data at all.
 
 Backup file (one JSON file from **Back up everything**):
 
@@ -296,7 +302,7 @@ Backup file (one JSON file from **Back up everything**):
 
 ### Cache version
 
-Change `CACHE_VERSION` in `sw.js` when you change app files, so phones get the new version. The current cache is `tindahan-sales-v9`.
+Change `CACHE_VERSION` in `sw.js` when you change app files, so phones get the new version. The current cache is `tindahan-sales-v10`.
 
 ## Rebuild the icons
 
