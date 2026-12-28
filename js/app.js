@@ -6,6 +6,8 @@ import { testGeminiKey, GEMINI_MODEL, KEY_PAGE_URL } from './gemini.js';
 import { createScanUi } from './scan-ui.js';
 import { dataSectionHtml, bindDataSection } from './data-ui.js';
 import { createDaySheets } from './day-sheets.js';
+import { createHelpUi } from './help-ui.js';
+import { GUIDE_SEEN_KEY, shouldShowGuide } from './help.js';
 
 const { money, esc } = { money: store.money, esc: escapeHtml };
 
@@ -23,6 +25,7 @@ const ICON_PATHS = {
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
   photo: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 16-5-5L5 20"/>',
   cash: '<rect x="2.5" y="6" width="19" height="12" rx="3"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 12h.01M17.5 12h.01"/>',
+  share: '<path d="M12 15V4M8 8l4-4 4 4M5 12v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
 };
 
@@ -70,7 +73,7 @@ const state = {
 let todayCache = store.todayStr();
 
 // Cached copies of the data, refreshed after every change.
-const data = { days: [], prices: [], day: null, hasSample: false, apiKey: '', hasApiKey: false };
+const data = { days: [], prices: [], day: null, hasSample: false, apiKey: '', hasApiKey: false, guideSeen: false };
 
 const els = {
   main: document.getElementById('main'),
@@ -130,11 +133,12 @@ function showCelebration({ title = 'Day saved!', sub = '' } = {}) {
 // ---------- load + render ----------
 
 async function loadData() {
-  const [days, prices, apiKey] = await Promise.all([store.listDays(), store.listPriceItems(), store.getApiKey()]);
+  const [days, prices, apiKey, guideSeen] = await Promise.all([store.listDays(), store.listPriceItems(), store.getApiKey(), store.getSetting(GUIDE_SEEN_KEY)]);
   data.days = days;
   data.prices = prices;
   data.apiKey = apiKey || '';
   data.hasApiKey = !!data.apiKey;
+  data.guideSeen = !!guideSeen;
   data.day = days.find((d) => d.date === state.date) || { date: state.date, items: [], sample: false, confirmed: true };
   data.hasSample = days.some((d) => d.sample) || prices.some((p) => p.sample);
 }
@@ -215,6 +219,7 @@ function renderSettings() {
       <p class="sheet-note">Model: ${esc(GEMINI_MODEL)}. The key is not in the app files. It is only sent to Google with the photo you scan.</p>
     </section>
     ${dataSectionHtml(data, esc)}
+    ${helpUi.helpSectionHtml()}
   `;
   bindSettings();
 }
@@ -293,6 +298,7 @@ function bindSettings() {
   });
 
   bindDataSection(root, { days: data.days, showToast, openModal, closeModal, enqueue, refresh, icon, esc });
+  helpUi.bindHelp(root);
 }
 
 // ---------- shared pieces ----------
@@ -378,6 +384,7 @@ function renderDay() {
       <div class="total-amount">${money(store.dayTotal(day))}</div>
       <div class="total-sub">${items.length} ${items.length === 1 ? 'item' : 'items'} · ${store.dayQty(day)} sold</div>
     </section>
+    ${helpUi.shareRowHtml(isToday, items.length > 0)}
     ${dayActionsHtml()}
     <h2 class="section-title">Items sold</h2>
     ${listHtml}
@@ -655,6 +662,20 @@ const daySheets = createDaySheets({
   icon,
 });
 
+// ---------- first-run guide, Help card and "Send today's total" (built in help-ui.js) ----------
+
+const helpUi = createHelpUi({
+  getDate: () => state.date,
+  getDay: () => data.day || { date: state.date, items: [] },
+  today: () => todayCache,
+  openModal,
+  closeModal,
+  openSettings,
+  showToast,
+  icon,
+  esc,
+});
+
 // ---------- events ----------
 
 function findLine(lineId) {
@@ -683,6 +704,9 @@ function onMainClick(e) {
       break;
     case 'scan':
       handleScanClick();
+      break;
+    case 'share-day':
+      helpUi.shareDay();
       break;
     case 'settings-back':
       closeSettings();
@@ -830,6 +854,9 @@ async function init() {
   }
   try {
     await refresh({ top: true });
+    if (shouldShowGuide({ days: data.days, prices: data.prices, hasKey: data.hasApiKey, seen: data.guideSeen })) {
+      helpUi.openGuide();
+    }
   } catch (err) {
     console.error(err);
     els.views.day.hidden = false;
