@@ -1,7 +1,9 @@
 // Tindahan Sales: screens, buttons and sheets.
-// Data logic lives in store.js. The photo reader stub lives in ai-reader.js.
+// Data logic lives in store.js. The photo reader screens live in scan-ui.js.
 import * as store from './store.js';
 import * as aiReader from './ai-reader.js';
+import { testGeminiKey, GEMINI_MODEL, KEY_PAGE_URL } from './gemini.js';
+import { createScanUi } from './scan-ui.js';
 
 const { money, esc } = { money: store.money, esc: escapeHtml };
 
@@ -16,6 +18,8 @@ const ICON_PATHS = {
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
   tag: '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
   chart: '<path d="M5 20v-9M11 20V4M17 20v-6M3 20h18"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
+  photo: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 16-5-5L5 20"/>',
 };
 
 function icon(name) {
@@ -45,6 +49,7 @@ function showFormError(el, message) {
 
 const state = {
   view: 'day',
+  settingsReturn: 'day',
   date: store.todayStr(),
   dashPeriod: 'month',
   priceQuery: '',
@@ -53,7 +58,7 @@ const state = {
 let todayCache = store.todayStr();
 
 // Cached copies of the data, refreshed after every change.
-const data = { days: [], prices: [], day: null, hasSample: false };
+const data = { days: [], prices: [], day: null, hasSample: false, apiKey: '', hasApiKey: false };
 
 const els = {
   main: document.getElementById('main'),
@@ -61,6 +66,7 @@ const els = {
     day: document.getElementById('view-day'),
     prices: document.getElementById('view-prices'),
     dashboard: document.getElementById('view-dashboard'),
+    settings: document.getElementById('view-settings'),
   },
   tabs: [...document.querySelectorAll('.tab')],
   modalRoot: document.getElementById('modal-root'),
@@ -88,9 +94,11 @@ function showToast(message) {
 // ---------- load + render ----------
 
 async function loadData() {
-  const [days, prices] = await Promise.all([store.listDays(), store.listPriceItems()]);
+  const [days, prices, apiKey] = await Promise.all([store.listDays(), store.listPriceItems(), store.getApiKey()]);
   data.days = days;
   data.prices = prices;
+  data.apiKey = apiKey || '';
+  data.hasApiKey = !!data.apiKey;
   data.day = days.find((d) => d.date === state.date) || { date: state.date, items: [], sample: false, confirmed: true };
   data.hasSample = days.some((d) => d.sample) || prices.some((p) => p.sample);
 }
@@ -110,7 +118,8 @@ function render() {
     if (on) tab.setAttribute('aria-current', 'page');
     else tab.removeAttribute('aria-current');
   }
-  if (state.view === 'day') renderDay();
+  if (state.view === 'settings') renderSettings();
+  else if (state.view === 'day') renderDay();
   else if (state.view === 'prices') renderPrices();
   else renderDashboard();
 }
@@ -119,6 +128,131 @@ function switchView(view) {
   if (!els.views[view] || state.view === view) return;
   state.view = view;
   refresh({ top: true });
+}
+
+function openSettings() {
+  if (state.view !== 'settings') state.settingsReturn = state.view;
+  state.view = 'settings';
+  refresh({ top: true });
+}
+
+function closeSettings() {
+  state.view = state.settingsReturn || 'day';
+  refresh({ top: true });
+}
+
+// ---------- Settings screen (API key) ----------
+
+function renderSettings() {
+  const keyHelp = data.hasApiKey ? 'A key is saved on this phone.' : 'No key saved yet.';
+  els.views.settings.innerHTML = `
+    <header class="view-head settings-head">
+      <button type="button" class="btn btn-ghost btn-sm settings-back" data-action="settings-back">${icon('chevron-left')}<span>Back</span></button>
+      <h2 class="view-title">Settings</h2>
+      <p class="view-sub">Photo reader key for this phone.</p>
+    </header>
+
+    <section class="card settings-card" aria-label="Photo reader key">
+      <h3 class="section-title">Photo reader key</h3>
+      <p class="settings-text">The photo reader uses Google Gemini. <strong>This app calls Google directly from this browser with your key.</strong> There is no Tindahan server. Your key is saved on this phone only.</p>
+      <div class="field">
+        <label class="field-label" for="api-key-input">Google Gemini API key</label>
+        <div class="key-row">
+          <input type="password" id="api-key-input" class="input" value="${esc(data.apiKey)}" placeholder="Paste your key here" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="api-key-help">
+          <button type="button" class="btn btn-outline key-toggle" id="api-key-toggle" aria-label="Show key" aria-pressed="false">Show</button>
+        </div>
+        <p class="sheet-note" id="api-key-help">${esc(keyHelp)}</p>
+      </div>
+      <div class="sheet-actions">
+        <button type="button" class="btn btn-primary btn-big btn-block" id="api-key-save">Save key</button>
+        <button type="button" class="btn btn-outline btn-big btn-block" id="api-key-test">Test key</button>
+        <button type="button" class="btn btn-danger-outline btn-big btn-block" id="api-key-remove" ${data.hasApiKey ? '' : 'disabled'}>Remove key</button>
+      </div>
+      <p class="settings-status" id="api-key-status" role="status" aria-live="polite" hidden></p>
+    </section>
+
+    <section class="card settings-card" aria-label="Get a free key">
+      <h3 class="section-title">Get a free key</h3>
+      <p class="settings-text">Make a free key in Google AI Studio. Copy it, then paste it above.</p>
+      <a class="btn btn-outline btn-big btn-block" href="${KEY_PAGE_URL}" target="_blank" rel="noopener noreferrer">Open Google AI Studio</a>
+      <p class="sheet-note">Model used: ${esc(GEMINI_MODEL)}. The key is never written in the app files, and it is only sent to Google with the photo you scan.</p>
+    </section>
+  `;
+  bindSettings();
+}
+
+function bindSettings() {
+  const root = els.views.settings;
+  const input = root.querySelector('#api-key-input');
+  const toggle = root.querySelector('#api-key-toggle');
+  const saveBtn = root.querySelector('#api-key-save');
+  const testBtn = root.querySelector('#api-key-test');
+  const removeBtn = root.querySelector('#api-key-remove');
+  const status = root.querySelector('#api-key-status');
+  const help = root.querySelector('#api-key-help');
+
+  function setStatus(message, kind = '') {
+    status.textContent = message;
+    status.hidden = !message;
+    status.classList.toggle('is-ok', kind === 'ok');
+    status.classList.toggle('is-error', kind === 'error');
+  }
+
+  toggle.addEventListener('click', () => {
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    toggle.textContent = show ? 'Hide' : 'Show';
+    toggle.setAttribute('aria-label', show ? 'Hide key' : 'Show key');
+    toggle.setAttribute('aria-pressed', String(show));
+  });
+
+  saveBtn.addEventListener('click', () => {
+    Promise.resolve()
+      .then(() => store.saveApiKey(input.value))
+      .then((saved) => {
+        data.apiKey = saved;
+        data.hasApiKey = true;
+        help.textContent = 'A key is saved on this phone.';
+        removeBtn.disabled = false;
+        setStatus('Key saved on this phone.', 'ok');
+        showToast('Key saved.');
+      })
+      .catch((err) => setStatus(err?.message || 'Could not save the key.', 'error'));
+  });
+
+  testBtn.addEventListener('click', () => {
+    const typed = input.value.trim();
+    const key = typed || data.apiKey;
+    if (!key) {
+      setStatus('Enter your key first.', 'error');
+      input.focus();
+      return;
+    }
+    testBtn.disabled = true;
+    setStatus('Testing the key…');
+    Promise.resolve()
+      .then(() => testGeminiKey(key))
+      .then((res) => setStatus(res.message, res.ok ? 'ok' : 'error'))
+      .catch(() => setStatus('Could not test the key. Try again.', 'error'))
+      .finally(() => { testBtn.disabled = false; });
+  });
+
+  removeBtn.addEventListener('click', () => {
+    if (!data.hasApiKey) return;
+    openConfirm({
+      title: 'Remove key?',
+      message: 'The photo reader will not work until you add a key again. Your saved days stay on this phone.',
+      confirmLabel: 'Remove key',
+      danger: true,
+      onConfirm: async () => {
+        await store.removeApiKey();
+        data.apiKey = '';
+        data.hasApiKey = false;
+        await refresh();
+        showToast('Key removed.');
+      },
+    });
+  });
 }
 
 // ---------- shared pieces ----------
@@ -135,14 +269,12 @@ function sampleBannerHtml() {
 }
 
 function scanButtonHtml() {
-  const soon = aiReader.isReaderAvailable() ? '' : '<span class="badge-soon">Coming soon</span>';
   return `<button type="button" class="scan-btn" data-action="scan">
     <span class="scan-icon">${icon('camera')}</span>
     <span class="scan-text">
       <strong>Scan photo</strong>
-      <small>Read the notebook page with AI</small>
+      <small>Read the notebook page</small>
     </span>
-    ${soon}
   </button>`;
 }
 
@@ -354,17 +486,20 @@ function renderDashboard() {
 
 let lastFocus = null;
 
-function openModal(html, onMount) {
+function openModal(html, onMount, opts = {}) {
   const active = document.activeElement;
   if (active instanceof HTMLElement && !els.modalRoot.contains(active)) lastFocus = active;
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
   overlay.innerHTML = `<div class="modal-sheet" role="dialog" aria-modal="true">${html}</div>`;
+  if (typeof opts.onRequestClose === 'function') overlay._onRequestClose = opts.onRequestClose;
   els.modalRoot.appendChild(overlay);
   document.body.classList.add('modal-open');
 
   overlay.addEventListener('mousedown', (e) => {
-    if (e.target === overlay) closeModal(overlay);
+    if (e.target !== overlay) return;
+    if (overlay._onRequestClose) overlay._onRequestClose();
+    else closeModal(overlay);
   });
   overlay.addEventListener('click', (e) => {
     if (e.target.closest('[data-close]')) closeModal(overlay);
@@ -397,6 +532,15 @@ function closeModal(overlay) {
   }
 }
 
+function closeAllModals() {
+  while (els.modalRoot.firstElementChild) els.modalRoot.firstElementChild.remove();
+  document.body.classList.remove('modal-open');
+  if (lastFocus && document.contains(lastFocus)) {
+    try { lastFocus.focus({ preventScroll: true }); } catch { /* ignore */ }
+  }
+  lastFocus = null;
+}
+
 function openConfirm({ title, message, confirmLabel = 'Confirm', cancelLabel = 'Cancel', danger = false, onConfirm }) {
   let overlay = null;
   const html = `
@@ -422,31 +566,34 @@ function openConfirm({ title, message, confirmLabel = 'Confirm', cancelLabel = '
   });
 }
 
-// ---------- Scan photo (placeholder for the AI reader) ----------
+// ---------- Scan photo (AI reader) ----------
 
 function handleScanClick() {
-  if (aiReader.isReaderAvailable()) {
-    // Step 2 attaches here: pick a photo, call aiReader.readPagePhoto(file),
-    // then show the small yes/no confirm sheet for unsure lines.
-    showToast('Photo reader is not connected yet.');
+  if (!aiReader.isReaderAvailable()) {
+    showToast('The photo reader is not ready.');
     return;
   }
-  openModal(`
-    <div class="sheet-head">
-      <h2 class="sheet-title">Scan photo</h2>
-      <button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button>
-    </div>
-    <div class="soon-card">
-      <span class="badge-soon badge-soon-lg">Coming soon</span>
-      <p>Soon you can take a photo of the notebook page here. An online AI will read the items, counts and prices.</p>
-      <p>You will check the result before it is saved. Your saved days stay on this phone.</p>
-      <p class="sheet-note">This step has no AI yet. Nothing is sent.</p>
-    </div>
-    <div class="sheet-actions">
-      <button type="button" class="btn btn-primary btn-big btn-block" data-close data-autofocus>OK</button>
-    </div>
-  `);
+  scanUi.start();
 }
+
+const scanUi = createScanUi({
+  getSelectedDate: () => state.date,
+  getDay: (date) => data.days.find((d) => d.date === date) || null,
+  getApiKey: () => store.getApiKey(),
+  refresh,
+  openDay: async (date) => {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) state.date = date;
+    state.view = 'day';
+    await refresh({ top: true });
+  },
+  openSettings,
+  openModal,
+  closeModal,
+  closeAllModals,
+  openConfirm,
+  showToast,
+  icon,
+});
 
 // ---------- Add item sheet (day screen) ----------
 
@@ -887,6 +1034,9 @@ function onMainClick(e) {
     case 'scan':
       handleScanClick();
       break;
+    case 'settings-back':
+      closeSettings();
+      break;
     case 'clear-sample':
       openConfirm({
         title: 'Clear sample data?',
@@ -985,11 +1135,16 @@ function bindEvents() {
     tab.addEventListener('click', () => switchView(tab.dataset.view));
   }
 
+  const gear = document.getElementById('settings-btn');
+  if (gear) gear.addEventListener('click', openSettings);
+
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && els.modalRoot.lastElementChild) {
-      e.preventDefault();
-      closeModal();
-    }
+    if (e.key !== 'Escape') return;
+    const top = els.modalRoot.lastElementChild;
+    if (!top) return;
+    e.preventDefault();
+    if (typeof top._onRequestClose === 'function') top._onRequestClose();
+    else closeModal(top);
   });
 
   // If the app stays open past midnight, follow the new day.
