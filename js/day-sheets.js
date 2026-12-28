@@ -1,6 +1,7 @@
 // Sheets for the Day and Price list screens: add item, edit line, price item.
 // The screens and modals come from app.js through the ctx object.
 import * as store from './store.js';
+import { cloneDay, restoreDeletedLine } from './undo.js';
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -9,7 +10,7 @@ function escapeHtml(value) {
 export function createDaySheets(ctx) {
   const {
     getDate, getDay, getPrices,
-    openModal, closeModal, openConfirm, showToast, showFormError, showCelebration, enqueue, refresh, icon,
+    openModal, closeModal, openConfirm, showToast, showUndoToast, showFormError, showCelebration, enqueue, refresh, icon,
   } = ctx;
   const esc = escapeHtml;
   const money = store.money;
@@ -349,10 +350,22 @@ export function createDaySheets(ctx) {
           confirmLabel: 'Delete item',
           danger: true,
           onConfirm: async () => {
+            const date = getDate();
+            const before = cloneDay(getDay());
             closeModal();
-            await store.deleteLine(getDate(), line.id);
-            await refresh();
-            showToast('Item deleted.');
+            await enqueue(async () => {
+              await store.deleteLine(date, line.id);
+              await refresh();
+            });
+            showUndoToast(async () => {
+              const record = restoreDeletedLine(before, line.id);
+              if (!record) return;
+              await enqueue(async () => {
+                await store.restoreDay(record);
+                await refresh();
+              });
+              showToast('Put back.');
+            });
           },
         });
       });
