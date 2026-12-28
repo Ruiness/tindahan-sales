@@ -1,0 +1,43 @@
+/* Phone safe areas in standalone mode (notch, rounded corners, home bar).
+   Loaded last, after styles.css, data.css and help.css.
+   styles.css covers the top and the bottom. This file adds the left and right
+   insets (landscape notch) and keeps the floating tab bar inside the safe area. */
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.app-header {
+  padding-top: max(9px, env(safe-area-inset-top));
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(16px, env(safe-area-inset-right));
+}
+
+.app-main {
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(16px, env(safe-area-inset-right));
+  padding-bottom: calc(var(--tabbar-h) + 36px + env(safe-area-inset-bottom));
+}
+
+body.is-settings .app-main {
+  padding-bottom: calc(36px + env(safe-area-inset-bottom));
+}
+
+/* The floating tab bar stays centered in the safe area, above the home bar. */
+.tabbar {
+  left: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2);
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  width: calc(100% - 20px - env(safe-area-inset-left) - env(safe-area-inset-right));
+}
+
+.toast {
+  max-width: calc(100vw - 32px - env(safe-area-inset-left) - env(safe-area-inset-right));
+}
+
+@media (max-width: 350px) {
+  .app-main {
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+}
