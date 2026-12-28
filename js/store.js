@@ -491,7 +491,7 @@ const SAMPLE_PRICES = [
 const SAMPLE_DAYS = [
   { offset: 0, items: [['Skyflakes', 3], ['Nescafe 3in1 (S)', 4], ['C2', 2], ['Marlboro', 5]] },
   { offset: -1, items: [['Marlboro', 9], ['Skyflakes', 5], ['Lucky Me Pancit Canton', 4], ['Coke Mismo', 3]] },
-  { offset: -2, items: [['Nescafe 3in1 (S)', 6], ['Kopiko 3in1', 4], ['Piattos', 3], ['Brand 5']] },
+  { offset: -2, items: [['Nescafe 3in1 (S)', 6], ['Kopiko 3in1', 4], ['Piattos', 3], ['Bear Brand', 5]] },
 ];
 
 // Runs once on the very first start. Every sample record has sample: true.
