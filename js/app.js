@@ -8,6 +8,7 @@ import { dataSectionHtml, bindDataSection } from './data-ui.js';
 import { createDaySheets } from './day-sheets.js';
 import { createHelpUi } from './help-ui.js';
 import { GUIDE_SEEN_KEY, shouldShowGuide } from './help.js';
+import { monthReportHtml } from './month-report.js';
 
 const { money, esc } = { money: store.money, esc: escapeHtml };
 
@@ -510,6 +511,12 @@ function renderDashboard() {
     </section>
 
     <div class="seg" role="group" aria-label="Choose a period">${periodButtons}</div>
+
+    <section class="dash-section" aria-label="This month so far">
+      <h3 class="section-title">This month so far</h3>
+      <p class="section-sub">${esc(store.formatMonth(today))} · from saved days</p>
+      ${monthReportHtml({ days: data.days, month: monthKey, monthName: store.formatMonth(today), money, esc, dateLong: store.formatDateLong, emptyHtml })}
+    </section>
 
     <section class="dash-section" aria-label="Best sellers">
       <h3 class="section-title">Best sellers</h3>
