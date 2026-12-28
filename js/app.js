@@ -9,6 +9,7 @@ import { createDaySheets } from './day-sheets.js';
 import { createHelpUi } from './help-ui.js';
 import { GUIDE_SEEN_KEY, shouldShowGuide } from './help.js';
 import { monthReportHtml } from './month-report.js';
+import { UNDO_LABEL, UNDO_ACTION, UNDO_MS } from './undo.js';
 
 const { money, esc } = { money: store.money, esc: escapeHtml };
 
@@ -100,11 +101,47 @@ function enqueue(task) {
 }
 
 let toastTimer = null;
+let undoAction = null; // one undo at a time
+function hideToast() {
+  clearTimeout(toastTimer);
+  els.toast.classList.remove('is-on');
+}
 function showToast(message) {
+  undoAction = null;
+  els.toast.classList.remove('is-undo');
   els.toast.textContent = message;
   els.toast.classList.add('is-on');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => els.toast.classList.remove('is-on'), 2400);
+}
+// "Deleted. Undo" toast at the bottom for about 6 seconds. One undo at a time.
+function showUndoToast(onUndo, message = UNDO_LABEL) {
+  undoAction = onUndo;
+  els.toast.textContent = '';
+  const text = document.createElement('span');
+  text.textContent = message;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'toast-undo';
+  btn.textContent = UNDO_ACTION;
+  btn.addEventListener('click', () => {
+    const fn = undoAction;
+    undoAction = null;
+    hideToast();
+    if (fn) {
+      Promise.resolve().then(fn).catch((err) => {
+        console.error(err);
+        showToast(err?.message || 'Could not undo.');
+      });
+    }
+  });
+  els.toast.append(text, btn);
+  els.toast.classList.add('is-undo', 'is-on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    undoAction = null;
+    els.toast.classList.remove('is-on', 'is-undo');
+  }, UNDO_MS);
 }
 
 // Small check-mark card with a burst of dots. It never blocks taps.
@@ -664,6 +701,7 @@ const daySheets = createDaySheets({
   showToast,
   showFormError,
   showCelebration,
+  showUndoToast,
   enqueue,
   refresh,
   icon,
