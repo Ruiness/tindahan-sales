@@ -29,7 +29,7 @@ function icon(name) {
 // ---------- shared helpers ----------
 
 function escapeHtml(value) {
-  return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  return String(value ?? '').replace(/[&<>"]'/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
 function sampleChip() {
@@ -112,6 +112,7 @@ async function refresh({ top = false } = {}) {
 
 function render() {
   for (const [name, el] of Object.entries(els.views)) el.hidden = name !== state.view;
+  document.body.classList.toggle('is-settings', state.view === 'settings');
   for (const tab of els.tabs) {
     const on = tab.dataset.view === state.view;
     tab.classList.toggle('is-active', on);
@@ -149,12 +150,12 @@ function renderSettings() {
     <header class="view-head settings-head">
       <button type="button" class="btn btn-ghost btn-sm settings-back" data-action="settings-back">${icon('chevron-left')}<span>Back</span></button>
       <h2 class="view-title">Settings</h2>
-      <p class="view-sub">Photo reader key for this phone.</p>
+      <p class="view-sub">Photo reader setup for this phone.</p>
     </header>
 
     <section class="card settings-card" aria-label="Photo reader key">
       <h3 class="section-title">Photo reader key</h3>
-      <p class="settings-text">The photo reader uses Google Gemini. <strong>This app calls Google directly from this browser with your key.</strong> There is no Tindahan server. Your key is saved on this phone only.</p>
+      <p class="settings-text">The photo reader uses Google Gemini. <strong>The app calls Google directly from this phone with your key.</strong> There is no Tindahan server. The key stays on this phone.</p>
       <div class="field">
         <label class="field-label" for="api-key-input">Google Gemini API key</label>
         <div class="key-row">
@@ -175,7 +176,7 @@ function renderSettings() {
       <h3 class="section-title">Get a free key</h3>
       <p class="settings-text">Make a free key in Google AI Studio. Copy it, then paste it above.</p>
       <a class="btn btn-outline btn-big btn-block" href="${KEY_PAGE_URL}" target="_blank" rel="noopener noreferrer">Open Google AI Studio</a>
-      <p class="sheet-note">Model used: ${esc(GEMINI_MODEL)}. The key is never written in the app files, and it is only sent to Google with the photo you scan.</p>
+      <p class="sheet-note">Model: ${esc(GEMINI_MODEL)}. The key is not in the app files. It is only sent to Google with the photo you scan.</p>
     </section>
   `;
   bindSettings();
@@ -260,22 +261,16 @@ function bindSettings() {
 function sampleBannerHtml() {
   if (!data.hasSample) return '';
   return `<div class="sample-banner" role="note">
-    <div>
-      <strong>Sample data is loaded</strong>
-      <span>These example items and days are not real sales.</span>
-    </div>
-    <button type="button" class="btn btn-outline btn-sm" data-action="clear-sample">Clear sample data</button>
+    <span><strong>Sample data.</strong> Not real sales.</span>
+    <button type="button" class="btn btn-outline btn-sm" data-action="clear-sample">Clear sample</button>
   </div>`;
 }
 
-function scanButtonHtml() {
-  return `<button type="button" class="scan-btn" data-action="scan">
-    <span class="scan-icon">${icon('camera')}</span>
-    <span class="scan-text">
-      <strong>Scan photo</strong>
-      <small>Read the notebook page</small>
-    </span>
-  </button>`;
+function dayActionsHtml() {
+  return `<div class="day-actions">
+    <button type="button" class="btn btn-primary btn-big btn-block" data-action="scan">${icon('camera')}<span>Scan photo</span></button>
+    <button type="button" class="btn btn-outline btn-big btn-block" data-action="add-item">${icon('plus')}<span>Add item</span></button>
+  </div>`;
 }
 
 // ---------- Day screen ----------
@@ -336,10 +331,9 @@ function renderDay() {
       <div class="total-amount">${money(store.dayTotal(day))}</div>
       <div class="total-sub">${items.length} ${items.length === 1 ? 'item' : 'items'} · ${store.dayQty(day)} sold</div>
     </section>
-    ${scanButtonHtml()}
+    ${dayActionsHtml()}
     <h2 class="section-title">Items sold</h2>
     ${listHtml}
-    <button type="button" class="btn btn-primary btn-big btn-block" data-action="add-item">${icon('plus')}<span>Add item</span></button>
   `;
 }
 
