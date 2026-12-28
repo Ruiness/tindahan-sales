@@ -41,11 +41,12 @@ test('install: manifest has name, start, standalone display, colors and icons', 
   assert.ok(existsSync(new URL('icons/apple-touch-icon.png', root)), 'apple-touch-icon.png exists');
   assert.ok(html.includes('<meta name="theme-color" content="#c2410c">'), 'theme-color meta');
   assert.ok(html.includes('viewport-fit=cover'), 'viewport covers the safe areas');
-  for (const css of ['styles.css', 'data.css', 'help.css', 'install.css']) {
+  for (const css of ['styles.css', 'data.css', 'help.css', 'report.css', 'install.css']) {
     assert.ok(html.includes(`href="./css/${css}"`), `${css} is loaded`);
     assert.ok(html.indexOf(`css/${css}`) < html.indexOf('js/app.js'), `${css} loads before the app script`);
   }
-  assert.ok(html.indexOf('css/help.css') < html.indexOf('css/install.css'), 'install.css is loaded last');
+  assert.ok(html.indexOf('css/help.css') < html.indexOf('css/report.css'), 'report.css is loaded after help.css');
+  assert.ok(html.indexOf('css/report.css') < html.indexOf('css/install.css'), 'install.css is loaded last');
 });
 
 test('install: safe-area rules cover the header, main area, floating tab bar and toast', () => {
@@ -72,11 +73,11 @@ test('install: safe-area rules cover the header, main area, floating tab bar and
   assert.ok(toast.includes('env(safe-area-inset-right)'));
 });
 
-test('install: service worker caches every app file, and the cache version is v8', () => {
+test('install: service worker caches every app file, and the cache version is v9', () => {
   const sw = read('sw.js');
   const version = /const CACHE_VERSION = '([^']+)';/.exec(sw);
   assert.ok(version, 'CACHE_VERSION is set');
-  assert.equal(version[1], 'tindahan-sales-v8');
+  assert.equal(version[1], 'tindahan-sales-v9');
   // entries are the './...' strings in the APP_SHELL list
   const shell = sw.split('\n').map((line) => line.trim()).filter((line) => line.startsWith("'./")).map((line) => {
     const text = line.slice(3);
