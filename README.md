@@ -6,6 +6,8 @@ This is **step 2**: the app core plus the online AI photo reader. You take a pho
 
 Settings also saves one month of sales to a spreadsheet (CSV) and backs up all data on the phone to one JSON file, with a restore.
 
+On a new phone, a short 3-step guide shows how to start. Settings also has a short Help card, and the Day screen has a quiet **Send today's total** button.
+
 ## Open the app
 
 The app is static files. It has no build step and no server.
@@ -32,12 +34,23 @@ The first open needs internet to save the app files. After that the app opens of
 
 There are three tabs at the bottom: **Day**, **Prices** and **Dashboard**. A small gear at the top right opens **Settings**.
 
+### First time on a new phone
+
+The first time the app opens with no saved data and no key, a short guide shows. It has 3 cards, one per screen:
+
+1. **Add your Google key**: one sentence on where to get it, and a big **Open Settings** button.
+2. **Scan the notebook page**: tap **Scan photo** on the Day screen.
+3. **Answer and save the day**: answer the questions, check the list, tap **Save day**.
+
+Each card has **Next** and **Skip**. **Done** on the last card closes it. The guide is saved as seen on this phone, so it does not show again. Sample days and sample prices do not count as saved data. To see the guide again, open **Settings → Help** and tap **Show this again**.
+
 ### Day
 
 This is the daily sales list.
 
 - The date is at the top. Use the arrows or tap the date to open another day. Use **Back to today** to return.
 - The **Total sales** for the day is in the big card at the top.
+- **Send today's total**: a small quiet button under the total card (only when the day has items). It opens the phone's share sheet with a ready message like `Tindahan sales for Dec 28: ₱1,284.50, 23 items`. If the phone has no share sheet, the app copies the text and says it was copied. On another day the button says **Send this day's total**, and the message has that date.
 - **Scan photo**: read a photo of the notebook page (see below).
 - **Add item**: pick an item from your price list and set how many were sold. Or type a new name to add a new item. The price is saved in the price list for later days.
 - On each item: **−** and **+** change how many were sold. **Edit** changes the name, price or count, or deletes the item from that day.
@@ -107,6 +120,13 @@ The **Backup and export** section in Settings has a **Save to spreadsheet** card
 - After the restore, a **Backup restored** sheet shows the same summary. Tap **Done** to close it.
 - A backup from a newer app version is refused with a message to update the app first.
 
+#### Help card
+
+The **Help** card at the bottom of Settings has short answers (2 lines each) for the common questions: the photo is blurry, Google says it is busy, the count is wrong, a price changed, what if the app data is cleared, and how to send the spreadsheet to Rui.
+
+- **Show this again** opens the 3-step guide again.
+- The answers about cleared data and sending the spreadsheet have buttons that use the same **Back up everything**, **Restore from backup** and **Save to spreadsheet** buttons above.
+
 ### Prices
 
 The price list. Each item has one saved price that is used again on later days.
@@ -162,10 +182,13 @@ node --test tests/*.test.mjs
 - `tests/gemini.test.mjs`: the request shape (inline image, JSON schema), the key only in the `x-goog-api-key` header (never in the URL or body), thinking parts skipped, the retry on busy (5xx) or dropped connections, and the friendly errors for a bad key, quota, server and network problems.
 - `tests/export.test.mjs`: the CSV rows (date order, month filter, sample days left out, rounding, quoting, formula guard, no-count rows, BOM and CRLF), the file name and the month list.
 - `tests/backup.test.mjs`: the backup file contents, the round trip (build → JSON → parse keeps every record the same), the Google key left out and stripped, the summary counts, and the plain errors for bad, damaged or newer files.
+- `tests/help.test.mjs`: the 3 guide steps (plain words), when the guide shows (new phone only), the 6 Help answers (short, with the backup and spreadsheet links), and the share message text.
 
 The screens and sheets (Day, Prices, Dashboard, Settings, Add item, Edit item, New item, confirm, no-key, picker, reading, questions, review, and the day-saved celebration) were also checked in a real browser (Chromium) at 320 px, 375 px and 1280 px, with the Gemini call mocked. The mocked scan flow was run from photo pick to **Save day**: busy retry, questions, review, save and the check card. Reduced motion was checked too. Screenshots are in `qa/design-*.png` (not part of this repository).
 
 The Settings backup and export screens (spreadsheet card, backup card, restore card, empty month, bad file, **Restore this backup?** and **Backup restored**) were checked in real Chromium at 320 px and 375 px, with no sideways scroll and all buttons at least 44 px tall. Real downloads were made from the buttons: the CSV was read back (BOM, CRLF, columns, rows), and the backup file had no key. A restore was run from the downloaded backup file: the confirm sheet, **Cancel** (nothing changed), then **Yes, restore** (days, photo, learned name and price list came back; a day added after the backup and an extra price were gone; the saved key stayed). Screenshots are in `qa/export-*.png` (not part of this repository).
+
+The first-run guide (all 3 cards, **Next**, **Skip**, **Done**, **Open Settings**), the Help card (each answer in 2 lines) and **Send today's total** were checked in real Chromium at 320 px and 375 px. The share sheet path was checked with a stub for `navigator.share` (the ready message is passed as `text`); the copy fallback was checked with no share sheet (text copied, toast shown), and a cancelled share leaves the screen quiet. A mocked scan ran again from photo pick to **Save day** (busy retry, price change question, new item names, missing count, review, save), then the shared text used the real day total. Screenshots are in `qa/help-*.png` (not part of this repository).
 
 ## Files
 
@@ -173,6 +196,7 @@ The Settings backup and export screens (spreadsheet card, backup card, restore c
 index.html              Page shell, header gear, bottom tab bar
 css/styles.css          All styles (mobile-first)
 css/data.css            Styles for the backup and export cards and the restore sheets
+css/help.css            Styles for the first-run guide, the Help card and the quiet share button
 js/app.js               Screens, sheets and buttons (Day, Prices, Dashboard, Settings)
 js/scan-ui.js           Scan photo sheets: picker, reading, questions, review, save
 js/scan.js              Pure logic: parsing the AI answer, matching, questions, review
@@ -185,11 +209,13 @@ js/export.js            Monthly sales CSV export (and the training-data builder,
 js/backup.js            Backup file build/check/summary and file name (pure, no DOM)
 js/data-ui.js           Settings cards and sheets for spreadsheet export, backup and restore
 js/day-sheets.js        Add item, edit line and price list sheets (built for app.js)
+js/help.js              Guide steps, Help answers, share text, and when the guide shows (pure)
+js/help-ui.js           Guide sheet, Help card and the share button wiring
 sw.js                   Service worker (offline cache of the app files)
 manifest.webmanifest    PWA manifest (name, icons, colors)
 icons/                  App icons (made with tools/make-icons.py)
 tools/make-icons.py     Draws the icons with plain Python
-tests/                  Node tests for scan logic, Gemini calls, CSV export and backup
+tests/                  Node tests for scan logic, Gemini calls, CSV export, backup and help
 ```
 
 ### Saved data shape
@@ -201,9 +227,9 @@ tests/                  Node tests for scan logic, Gemini calls, CSV export and 
   - `confirmed` is `true` when the day has only user-entered or user-confirmed items.
 - Alias (learned name): `{ key, raw, name, priceItemId, createdAt }` in the `aliases` store. `key` is the normalized text as written on the page (for example `m pula`).
 - Photo: `{ id, date, dataUrl, mimeType, width, height, createdAt }` in the `photos` store. `dataUrl` is a shrunk JPEG (longest edge 1800 px).
-- Meta: `{ key: "geminiKey", value: "<your key>" }` and `{ key: "seeded", value: true }` in the `meta` store.
+- Meta: `{ key: "geminiKey", value: "<your key>" }`, `{ key: "seeded", value: true }` and `{ key: "guideSeen", value: true }` in the `meta` store.
 
-The saved data shapes above are unchanged by the export and backup work.
+The saved data shapes above are unchanged by the export, backup and help work. The only new record is the `guideSeen` meta flag.
 
 Backup file (one JSON file from **Back up everything**):
 
