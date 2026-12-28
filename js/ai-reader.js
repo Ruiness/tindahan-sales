@@ -13,12 +13,12 @@ export function isReaderAvailable() {
 /**
  * Read one photo of a notebook page.
  * @param {File|Blob} file Photo picked from camera or gallery.
- * @param {{ apiKey: string, fetchImpl?: typeof fetch, signal?: AbortSignal }} options
+ * @param {{ apiKey: string, fetchImpl?: typeof fetch, signal?: AbortSignal, onRetry?: (attempt: number, total: number) => void }} options
  * @returns {Promise<{ photo: { dataUrl: string, base64: string, mimeType: string, width: number, height: number }, text: string }>}
  */
-export async function readPagePhoto(file, { apiKey, fetchImpl = fetch, signal = undefined } = {}) {
+export async function readPagePhoto(file, { apiKey, fetchImpl = fetch, signal = undefined, onRetry = undefined } = {}) {
   if (!String(apiKey || '').trim()) throw new ReaderError('no-key', 'Add your key in Settings first.');
   const photo = await preparePhoto(file);
-  const text = await requestPageRead({ apiKey, photo, fetchImpl, signal });
+  const text = await requestPageRead({ apiKey, photo, fetchImpl, signal, onRetry });
   return { photo, text };
 }

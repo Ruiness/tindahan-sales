@@ -78,6 +78,8 @@ export function buildScanRequest(photo) {
       responseMimeType: 'application/json',
       responseSchema: RESPONSE_SCHEMA,
       temperature: 0,
+      // Gemini 3.8 Flash thinks at "medium" by default. "low" gives a faster answer.
+      thinkingConfig: { thinkingLevel: 'low' },
     },
   };
 }
@@ -135,26 +137,79 @@ export function parseGeminiResponse(data) {
   return text;
 }
 
+// Google can be busy for a moment (5xx) or the phone connection can drop.
+// Wait a little, then send the same request again. Bad keys and quota errors are not retried.
+const RETRY_DELAYS_MS = [1500, 3000];
+
+function isAbort(err) {
+  return Boolean(err) && err.name === 'AbortError';
+}
+
+function wait(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal && signal.aborted) {
+      const err = new Error('aborted');
+      err.name = 'AbortError';
+      reject(err);
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      const err = new Error('aborted');
+      err.name = 'AbortError';
+      reject(err);
+    };
+    const timer = setTimeout(() => {
+      if (signal) signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+async function sendWithRetry(doFetch, { retryDelays = RETRY_DELAYS_MS, onRetry, signal } = {}) {
+  const delays = Array.isArray(retryDelays) ? retryDelays : RETRY_DELAYS_MS;
+  let tries = 0;
+  for (;;) {
+    let res = null;
+    let failure = null;
+    try {
+      res = await doFetch();
+    } catch (err) {
+      if (isAbort(err)) throw new ReaderError('timeout', 'The reader took too long. Try again.');
+      failure = new ReaderError('network', 'No internet connection. Connect and try again.');
+    }
+    const busy = !failure && res.status >= 500;
+    if ((!failure && !busy) || tries >= delays.length) {
+      if (failure) throw failure;
+      return res;
+    }
+    tries += 1;
+    if (typeof onRetry === 'function') {
+      try { onRetry(tries, delays.length); } catch { /* the callback must not stop the retry */ }
+    }
+    try {
+      await wait(delays[tries - 1], signal);
+    } catch {
+      throw new ReaderError('timeout', 'The reader took too long. Try again.');
+    }
+  }
+}
+
 // Send one photo and get the raw JSON text that the model wrote.
-export async function requestPageRead({ apiKey, photo, fetchImpl = fetch, signal = undefined }) {
+export async function requestPageRead({ apiKey, photo, fetchImpl = fetch, signal = undefined, retryDelays = RETRY_DELAYS_MS, onRetry = undefined }) {
   const key = String(apiKey || '').trim();
   if (!key) throw new ReaderError('no-key', 'Add your key in Settings first.');
 
-  let res;
-  try {
-    res = await fetchImpl(`${GEMINI_BASE}/models/${GEMINI_MODEL}:generateContent`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': key,
-      },
-      body: JSON.stringify(buildScanRequest(photo)),
-      signal,
-    });
-  } catch (err) {
-    if (err && err.name === 'AbortError') throw new ReaderError('timeout', 'The reader took too long. Try again.');
-    throw new ReaderError('network', 'No internet connection. Connect and try again.');
-  }
+  const res = await sendWithRetry(() => fetchImpl(`${GEMINI_BASE}/models/${GEMINI_MODEL}:generateContent`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': key,
+    },
+    body: JSON.stringify(buildScanRequest(photo)),
+    signal,
+  }), { retryDelays, onRetry, signal });
 
   if (!res.ok) {
     throw messageForStatus(res.status, await readApiError(res));
@@ -170,15 +225,15 @@ export async function requestPageRead({ apiKey, photo, fetchImpl = fetch, signal
 }
 
 // Check a key with a free read-only call. Returns { ok, message }.
-export async function testGeminiKey(apiKey, fetchImpl = fetch) {
+export async function testGeminiKey(apiKey, fetchImpl = fetch, { retryDelays = RETRY_DELAYS_MS } = {}) {
   const key = String(apiKey || '').trim();
   if (!key) return { ok: false, message: 'Add your key first.' };
   let res;
   try {
-    res = await fetchImpl(`${GEMINI_BASE}/models/${GEMINI_MODEL}`, {
+    res = await sendWithRetry(() => fetchImpl(`${GEMINI_BASE}/models/${GEMINI_MODEL}`, {
       method: 'GET',
       headers: { 'x-goog-api-key': key },
-    });
+    }), { retryDelays });
   } catch {
     return { ok: false, message: 'No internet connection. Connect and try again.' };
   }
