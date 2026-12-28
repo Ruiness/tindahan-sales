@@ -375,6 +375,14 @@ p {
   text-decoration-thickness: 2px;
 }
 
+/* ---------- day actions ---------- */
+
+.day-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 /* ---------- scan button ---------- */
 
 .scan-btn {
@@ -451,29 +459,20 @@ p {
 .sample-banner {
   display: flex;
   align-items: center;
-  gap: 12px;
+  justify-content: space-between;
+  gap: 10px;
   flex-wrap: wrap;
-  padding: 12px 14px;
-  border-radius: 16px;
+  padding: 8px 10px 8px 14px;
+  border-radius: 14px;
   background: var(--sample-soft);
   border: 1px solid #bae6fd;
-}
-
-.sample-banner > div {
-  flex: 1 1 190px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  color: #0c4a6e;
+  font-size: 0.9rem;
 }
 
 .sample-banner strong {
   color: #075985;
-  font-size: 0.95rem;
-}
-
-.sample-banner span {
-  color: #0c4a6e;
-  font-size: 0.88rem;
+  font-weight: 800;
 }
 
 .chip {
@@ -946,6 +945,14 @@ p {
 .tab.is-active {
   color: var(--primary-dark);
   background: var(--primary-soft);
+}
+
+body.is-settings .tabbar {
+  display: none;
+}
+
+body.is-settings .app-main {
+  padding-bottom: calc(36px + env(safe-area-inset-bottom));
 }
 
 /* ---------- modal sheets ---------- */
