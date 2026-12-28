@@ -100,9 +100,14 @@ export function createScanUi(ctx) {
   function showProcessing(activeToken, controller) {
     return openSheet(`
       <div class="processing" role="status" aria-live="polite">
-        <span class="spinner" aria-hidden="true"></span>
+        <div class="reader-orbit" aria-hidden="true">
+          <span class="orbit-ring"></span>
+          <span class="orbit-ring ring-2"></span>
+          <span class="orbit-icon">${icon('camera')}</span>
+        </div>
         <strong class="processing-title">Reading the photo…</strong>
         <span class="processing-sub" data-wait-note>This can take a few seconds. Keep this screen open.</span>
+        <span class="scan-progress" aria-hidden="true"><span></span></span>
       </div>
     `, null, {
       locked: true,
@@ -692,12 +697,17 @@ export function createScanUi(ctx) {
         priceUpdates: review.priceUpdates,
         aliases: review.aliases,
       });
+      const total = review.lines.reduce((sum, l) => sum + store.lineTotal(l), 0);
       current = null;
       editLineId = null;
       token += 1;
       ctx.closeAllModals();
       await ctx.openDay(review.date);
-      ctx.showToast(`Day saved: ${store.dayWord(review.date, store.todayStr())}`);
+      if (typeof ctx.showCelebration === 'function') {
+        ctx.showCelebration({ title: 'Day saved!', sub: `${store.formatDateLong(review.date)} · ${money(total)}` });
+      } else {
+        ctx.showToast(`Day saved: ${store.dayWord(review.date, store.todayStr())}`);
+      }
     } catch (err) {
       if (errorEl) {
         errorEl.textContent = err?.message || 'Could not save. Try again.';
