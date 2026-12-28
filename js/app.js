@@ -20,6 +20,8 @@ const ICON_PATHS = {
   chart: '<path d="M5 20v-9M11 20V4M17 20v-6M3 20h18"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
   photo: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 16-5-5L5 20"/>',
+  cash: '<rect x="2.5" y="6" width="19" height="12" rx="3"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 12h.01M17.5 12h.01"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
 };
 
 function icon(name) {
@@ -37,7 +39,15 @@ function sampleChip() {
 }
 
 function emptyHtml(iconName, title, text) {
-  return `<div class="empty">${icon(iconName)}<strong>${esc(title)}</strong><span>${esc(text)}</span></div>`;
+  return `<div class="empty"><span class="empty-icon">${icon(iconName)}</span><strong>${esc(title)}</strong><span>${esc(text)}</span></div>`;
+}
+
+function monthShort(dateStr) {
+  try {
+    return new Intl.DateTimeFormat('en-GB', { month: 'short' }).format(store.parseDateStr(dateStr));
+  } catch {
+    return '';
+  }
 }
 
 function showFormError(el, message) {
@@ -89,6 +99,30 @@ function showToast(message) {
   els.toast.classList.add('is-on');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => els.toast.classList.remove('is-on'), 2400);
+}
+
+// Small check-mark card with a burst of dots. It never blocks taps.
+let celebrateTimer = null;
+function showCelebration({ title = 'Day saved!', sub = '' } = {}) {
+  const old = document.querySelector('.celebrate');
+  if (old) old.remove();
+  clearTimeout(celebrateTimer);
+  const node = document.createElement('div');
+  node.className = 'celebrate';
+  node.setAttribute('role', 'status');
+  node.setAttribute('aria-live', 'polite');
+  const dots = Array.from({ length: 12 }, (_, i) => `<i style="--i:${i}"></i>`).join('');
+  node.innerHTML = `<div class="celebrate-card">
+      <div class="confetti" aria-hidden="true">${dots}</div>
+      <div class="celebrate-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">${ICON_PATHS.check}</svg></div>
+      <strong class="celebrate-title">${esc(title)}</strong>
+      ${sub ? `<span class="celebrate-sub">${esc(sub)}</span>` : ''}
+    </div>`;
+  document.body.appendChild(node);
+  celebrateTimer = setTimeout(() => {
+    node.classList.add('is-out');
+    setTimeout(() => node.remove(), 420);
+  }, 1700);
 }
 
 // ---------- load + render ----------
@@ -268,8 +302,16 @@ function sampleBannerHtml() {
 
 function dayActionsHtml() {
   return `<div class="day-actions">
-    <button type="button" class="btn btn-primary btn-big btn-block" data-action="scan">${icon('camera')}<span>Scan photo</span></button>
-    <button type="button" class="btn btn-outline btn-big btn-block" data-action="add-item">${icon('plus')}<span>Add item</span></button>
+    <button type="button" class="action-card action-scan" data-action="scan">
+      <span class="action-icon" aria-hidden="true">${icon('camera')}</span>
+      <span class="action-text"><strong>Scan photo</strong><small>Snap the notebook page</small></span>
+      <span class="action-go" aria-hidden="true">${icon('chevron-right')}</span>
+    </button>
+    <button type="button" class="action-card action-add" data-action="add-item">
+      <span class="action-icon" aria-hidden="true">${icon('plus')}</span>
+      <span class="action-text"><strong>Add item</strong><small>Type an item and price</small></span>
+      <span class="action-go" aria-hidden="true">${icon('chevron-right')}</span>
+    </button>
   </div>`;
 }
 
@@ -292,9 +334,9 @@ function lineCard(line) {
     </div>
     <div class="line-actions">
       <div class="stepper" role="group" aria-label="Count for ${name}: ${line.count}">
-        <button type="button" class="step-btn" data-action="dec" data-line="${esc(line.id)}" aria-label="One less ${name}" ${line.count <= 1 ? 'disabled' : ''}>−</button>
+        <button type="button" class="step-btn step-minus" data-action="dec" data-line="${esc(line.id)}" aria-label="One less ${name}" ${line.count <= 1 ? 'disabled' : ''}>−</button>
         <span class="step-count" aria-hidden="true">${line.count}</span>
-        <button type="button" class="step-btn" data-action="inc" data-line="${esc(line.id)}" aria-label="One more ${name}">+</button>
+        <button type="button" class="step-btn step-plus" data-action="inc" data-line="${esc(line.id)}" aria-label="One more ${name}">+</button>
       </div>
       <button type="button" class="btn btn-ghost btn-sm" data-action="edit-line" data-line="${esc(line.id)}" aria-label="Edit ${name}">Edit</button>
     </div>
@@ -325,7 +367,7 @@ function renderDay() {
     ${sampleBannerHtml()}
     <section class="total-card" aria-label="Total for this day">
       <div class="total-top">
-        <span class="total-label">Total sales</span>
+        <span class="total-label">${icon('cash')}<span>Total sales</span></span>
         ${day.sample ? sampleChip() : ''}
       </div>
       <div class="total-amount">${money(store.dayTotal(day))}</div>
@@ -366,7 +408,7 @@ function renderPrices() {
     ${sampleBannerHtml()}
     <div class="search-row">
       <label class="sr-only" for="price-search">Search items</label>
-      <input type="search" id="price-search" class="input" placeholder="Search items" value="${esc(state.priceQuery)}" autocomplete="off">
+      <input type="search" id="price-search" class="input input-search" placeholder="Search items" value="${esc(state.priceQuery)}" autocomplete="off">
     </div>
     <button type="button" class="btn btn-primary btn-big btn-block" data-action="new-price-item">${icon('plus')}<span>Add item</span></button>
     <div id="price-rows" class="price-rows">${priceRowsHtml()}</div>
@@ -427,6 +469,7 @@ function renderDashboard() {
   const historyHtml = data.days.length
     ? `<ul class="history-list">${data.days.map((d) => `<li>
         <button type="button" class="history-row" data-action="open-day" data-date="${d.date}">
+          <span class="history-badge" aria-hidden="true"><span class="hb-mon">${esc(monthShort(d.date))}</span><span class="hb-day">${esc(d.date.slice(8, 10))}</span></span>
           <span class="history-left">
             <span class="history-day">${esc(store.dayWord(d.date, today))}${d.sample ? ' ' + sampleChip() : ''}</span>
             <span class="history-date">${esc(store.formatDateLong(d.date))} · ${d.items.length} ${d.items.length === 1 ? 'item' : 'items'}</span>
@@ -446,7 +489,7 @@ function renderDashboard() {
     ${sampleBannerHtml()}
     <section class="total-card hero-card" aria-label="Today's total sales">
       <div class="total-top">
-        <span class="total-label">Today's total sales</span>
+        <span class="total-label">${icon('cash')}<span>Today's total sales</span></span>
         ${todayDay.sample ? sampleChip() : ''}
       </div>
       <div class="total-amount">${money(store.dayTotal(todayDay))}</div>
@@ -586,6 +629,7 @@ const scanUi = createScanUi({
   closeAllModals,
   openConfirm,
   showToast,
+  showCelebration,
   icon,
 });
 
@@ -602,7 +646,7 @@ function openAddSheet() {
     <p class="sheet-sub">Pick an item from your price list, or type a new one.</p>
     <label class="field">
       <span class="field-label">Find or type an item</span>
-      <input type="search" id="add-search" class="input" placeholder="Example: Skyflakes" autocomplete="off">
+      <input type="search" id="add-search" class="input input-search" placeholder="Example: Skyflakes" autocomplete="off">
     </label>
     <ul class="pick-list" id="add-pick" aria-label="Price list"></ul>
     <form id="add-form" class="form" novalidate hidden>
@@ -620,9 +664,9 @@ function openAddSheet() {
         <div class="field">
           <span class="field-label" id="add-count-label">How many sold</span>
           <div class="stepper stepper-lg" role="group" aria-labelledby="add-count-label">
-            <button type="button" class="step-btn" id="add-dec" aria-label="One less">−</button>
+            <button type="button" class="step-btn step-minus" id="add-dec" aria-label="One less">−</button>
             <input type="number" id="add-count" class="step-input" inputmode="numeric" min="1" step="1" value="1" aria-label="How many sold">
-            <button type="button" class="step-btn" id="add-inc" aria-label="One more">+</button>
+            <button type="button" class="step-btn step-plus" id="add-inc" aria-label="One more">+</button>
           </div>
         </div>
       </div>
@@ -781,6 +825,7 @@ function openAddSheet() {
       const priceItemId = draft.priceItemId;
       const originalPrice = draft.originalPrice;
       const sample = draft.sample;
+      const firstOnDay = !(data.day.items || []).length;
 
       closeModal(overlay);
       enqueue(async () => {
@@ -799,7 +844,11 @@ function openAddSheet() {
           await store.addLineToDay(state.date, { name, price, count, priceItemId, sample: lineSample });
         }
         await refresh();
-        showToast(`Added: ${name} × ${count}`);
+        if (firstOnDay) {
+          showCelebration({ title: 'First item saved!', sub: `${name} · ${money(store.dayTotal(data.day))}` });
+        } else {
+          showToast(`Added: ${name} × ${count}`);
+        }
       });
     });
 
@@ -834,9 +883,9 @@ function openEditLineSheet(line) {
         <div class="field">
           <span class="field-label" id="edit-count-label">How many sold</span>
           <div class="stepper stepper-lg" role="group" aria-labelledby="edit-count-label">
-            <button type="button" class="step-btn" id="edit-dec" aria-label="One less">−</button>
+            <button type="button" class="step-btn step-minus" id="edit-dec" aria-label="One less">−</button>
             <input type="number" id="edit-count" class="step-input" inputmode="numeric" min="1" step="1" value="${line.count}" aria-label="How many sold">
-            <button type="button" class="step-btn" id="edit-inc" aria-label="One more">+</button>
+            <button type="button" class="step-btn step-plus" id="edit-inc" aria-label="One more">+</button>
           </div>
         </div>
       </div>
