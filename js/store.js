@@ -210,6 +210,15 @@ export async function deleteLine(date, lineId) {
   return saveDayItems(date, day.items.filter((i) => i.id !== lineId));
 }
 
+// Put a whole day record back exactly as it was (undo for a delete).
+// Same ids, same photo, same timestamps. Bad records are refused.
+export async function restoreDay(day) {
+  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(String(day.date || ''))) return null;
+  if (!Array.isArray(day.items) || day.items.length === 0) return null;
+  await db.dbPut('days', day);
+  return day;
+}
+
 export async function updateLine(date, lineId, { name, price, count, updatePriceList = false }) {
   const day = await getDay(date);
   if (!day) return null;
