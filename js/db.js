@@ -1,8 +1,9 @@
 // Small IndexedDB wrapper. All data stays on this device.
-// Stores: days (key: date), priceItems (key: id), meta (key: key).
+// Stores: days (key: date), priceItems (key: id), meta (key: key),
+//         aliases (key: key), photos (key: id).
 
 const DB_NAME = 'tindahan-sales';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 let dbPromise = null;
 
@@ -19,6 +20,8 @@ function openDB() {
         if (!db.objectStoreNames.contains('days')) db.createObjectStore('days', { keyPath: 'date' });
         if (!db.objectStoreNames.contains('priceItems')) db.createObjectStore('priceItems', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'key' });
+        if (!db.objectStoreNames.contains('aliases')) db.createObjectStore('aliases', { keyPath: 'key' });
+        if (!db.objectStoreNames.contains('photos')) db.createObjectStore('photos', { keyPath: 'id' });
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error || new Error('Could not open the local database.'));
