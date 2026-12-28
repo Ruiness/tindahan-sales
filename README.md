@@ -26,6 +26,17 @@ Then open <http://localhost:8000> in Chrome. To try the phone size, open the bro
 2. Tap the menu (three dots) and tap **Add to Home screen** or **Install app**.
 3. Open **Tindahan** from the home screen. Use it like a normal app.
 
+### Install on Mom's phone
+
+Do this once on her phone, while it is online.
+
+1. Open the Vercel link in **Chrome** (not inside Messenger or the Files app).
+2. Tap the menu (three dots) and tap **Add to Home screen**, then **Install** (or **Add**).
+3. Open **Tindahan** from the home screen once while online. The app saves its files for offline use.
+4. Check the orange shop icon on the home screen. The app opens full screen, without the browser bar.
+
+After that it opens without internet. Only **Scan photo** needs internet.
+
 The first open needs internet to save the app files. After that the app opens offline. The photo reader itself needs internet and a saved API key.
 
 > Note: the service worker and the install button need HTTPS or `localhost`. A plain `file://` page does not install and does not save data.
@@ -164,9 +175,31 @@ On the first open, the app loads example items and three example days. They have
 
 To remove all sample data, tap **Clear sample data** on the notice. Your own items and days stay. The sample data does not come back.
 
+### Offline
+
+After the first open, the app works without internet. Saved days, the price list, the Dashboard, History, **Add item**, **Edit**, **Send this day's total**, backups and spreadsheets all work on the phone. Only **Scan photo** needs internet (Google Gemini).
+
+- With no connection, **Scan photo** shows a plain sheet: "No internet. Connect to Wi-Fi or data to read the photo." Your saved days still work. **Try again** checks the connection again, and **Close** goes back to the Day screen.
+- If a photo was picked and the connection drops, the app retries twice as before ("Google is busy. Trying again…"). If it still fails, the same **No internet** sheet shows, and **the photo is kept**.
+- **Try again** reads the kept photo again without picking it. **Choose another photo** drops the kept photo and opens the picker. If you close the sheet, the next **Scan photo** tap (while online) reads the kept photo.
+
 ### Where is my data?
 
 All data is in the browser's IndexedDB on this phone: days, price list, the API key, learned names (aliases) and scanned photos. The only thing sent to another company is the shrunk photo and your key, sent to Google when you scan. **If you clear this site's data in the browser, or uninstall the app, the saved days and photos are lost.** The backup file from **Settings → Back up everything** is the safe copy. The backup file does not include the Google key.
+
+## Before you deploy
+
+Use this list before each deploy that Rui does.
+
+1. Push `main` to GitHub.
+2. Redeploy on Vercel from `main`.
+3. Open the live link on the phone in Chrome. On a new phone, install it on the home screen and open it once while online so the cache fills.
+4. Check the guide: it shows 3 cards on a new phone, and does not show on a phone that already has data. **Settings → Help → Show this again** opens it again.
+5. Run one scan with the real Google key: photo, questions, **Save day**.
+6. Tap **Back up everything** once and keep the file safe.
+7. Tap **Save to spreadsheet** once and open the file.
+8. Tap **Send today's total** once and check the share sheet or the "Copied" note.
+9. Turn on airplane mode and open the app again: Day, Prices and Dashboard must work, adding an item must work, and **Scan photo** must show the **No internet** message.
 
 ## Tests
 
@@ -183,12 +216,15 @@ node --test tests/*.test.mjs
 - `tests/export.test.mjs`: the CSV rows (date order, month filter, sample days left out, rounding, quoting, formula guard, no-count rows, BOM and CRLF), the file name and the month list.
 - `tests/backup.test.mjs`: the backup file contents, the round trip (build → JSON → parse keeps every record the same), the Google key left out and stripped, the summary counts, and the plain errors for bad, damaged or newer files.
 - `tests/help.test.mjs`: the 3 guide steps (plain words), when the guide shows (new phone only), the 6 Help answers (short, with the backup and spreadsheet links), and the share message text.
+- `tests/install.test.mjs`: the offline message and offline check, the manifest (name, short name, start, standalone, colours, 192 and 512 icons plus maskable), the apple-touch-icon, the safe-area rules, and that the service worker cache lists every app file (cache version v8).
 
 The screens and sheets (Day, Prices, Dashboard, Settings, Add item, Edit item, New item, confirm, no-key, picker, reading, questions, review, and the day-saved celebration) were also checked in a real browser (Chromium) at 320 px, 375 px and 1280 px, with the Gemini call mocked. The mocked scan flow was run from photo pick to **Save day**: busy retry, questions, review, save and the check card. Reduced motion was checked too. Screenshots are in `qa/design-*.png` (not part of this repository).
 
 The Settings backup and export screens (spreadsheet card, backup card, restore card, empty month, bad file, **Restore this backup?** and **Backup restored**) were checked in real Chromium at 320 px and 375 px, with no sideways scroll and all buttons at least 44 px tall. Real downloads were made from the buttons: the CSV was read back (BOM, CRLF, columns, rows), and the backup file had no key. A restore was run from the downloaded backup file: the confirm sheet, **Cancel** (nothing changed), then **Yes, restore** (days, photo, learned name and price list came back; a day added after the backup and an extra price were gone; the saved key stayed). Screenshots are in `qa/export-*.png` (not part of this repository).
 
 The first-run guide (all 3 cards, **Next**, **Skip**, **Done**, **Open Settings**), the Help card (each answer in 2 lines) and **Send today's total** were checked in real Chromium at 320 px and 375 px. The share sheet path was checked with a stub for `navigator.share` (the ready message is passed as `text`); the copy fallback was checked with no share sheet (text copied, toast shown), and a cancelled share leaves the screen quiet. A mocked scan ran again from photo pick to **Save day** (busy retry, price change question, new item names, missing count, review, save), then the shared text used the real day total. Screenshots are in `qa/help-*.png` (not part of this repository).
+
+The offline and standalone checks were run in real Chromium at 375 px with the service worker active (cache `tindahan-sales-v8`, 26 files). After one online load, the network was turned off and the page reloaded: the app opened from the cache, Day, Prices, Dashboard and History showed saved data, and adding an item, **+** and **Edit** worked offline. **Scan photo** offline showed the **No internet** sheet. A scan started online with the connection cut mid-request retried twice, then kept the photo; **Try again** while still offline showed the same sheet with no request, and **Try again** online read the kept photo (review and **Save day** worked). This Chromium cannot emulate phone safe-area insets, so the safe-area layout was checked by serving the same CSS with the `env()` values of a notched phone (portrait 47 px top, 34 px bottom; landscape 44 px sides, 21 px bottom): the header, main area, floating tab bar and toast stayed inside the safe area with no sideways scroll. Screenshots are in `qa/offline-*.png` and `qa/install-*.png` (not part of this repository).
 
 ## Files
 
@@ -197,7 +233,8 @@ index.html              Page shell, header gear, bottom tab bar
 css/styles.css          All styles (mobile-first)
 css/data.css            Styles for the backup and export cards and the restore sheets
 css/help.css            Styles for the first-run guide, the Help card and the quiet share button
-js/app.js               Screens, sheets and buttons (Day, Prices, Dashboard, Settings)
+css/install.css         Phone safe-area rules for standalone mode (notch, home bar)
+js/app.js               Screens and buttons (Day, Prices, Dashboard, Settings)
 js/scan-ui.js           Scan photo sheets: picker, reading, questions, review, save
 js/scan.js              Pure logic: parsing the AI answer, matching, questions, review
 js/gemini.js            Gemini REST call, prompt, JSON schema, errors, key test
@@ -211,11 +248,12 @@ js/data-ui.js           Settings cards and sheets for spreadsheet export, backup
 js/day-sheets.js        Add item, edit line and price list sheets (built for app.js)
 js/help.js              Guide steps, Help answers, share text, and when the guide shows (pure)
 js/help-ui.js           Guide sheet, Help card and the share button wiring
-sw.js                   Service worker (offline cache of the app files)
+js/offline.js           Offline message and offline check for the photo reader (pure)
+sw.js                   Service worker (offline cache of the app files, cache v8)
 manifest.webmanifest    PWA manifest (name, icons, colors)
 icons/                  App icons (made with tools/make-icons.py)
 tools/make-icons.py     Draws the icons with plain Python
-tests/                  Node tests for scan logic, Gemini calls, CSV export, backup and help
+tests/                  Node tests for scan logic, Gemini calls, CSV export, backup, help, install and offline
 ```
 
 ### Saved data shape
@@ -252,7 +290,7 @@ Backup file (one JSON file from **Back up everything**):
 
 ### Cache version
 
-Change `CACHE_VERSION` in `sw.js` when you change app files, so phones get the new version.
+Change `CACHE_VERSION` in `sw.js` when you change app files, so phones get the new version. The current cache is `tindahan-sales-v8`.
 
 ## Rebuild the icons
 
