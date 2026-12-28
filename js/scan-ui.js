@@ -98,11 +98,11 @@ export function createScanUi(ctx) {
   // ---------- reading the photo ----------
 
   function showProcessing(activeToken, controller) {
-    openSheet(`
+    return openSheet(`
       <div class="processing" role="status" aria-live="polite">
         <span class="spinner" aria-hidden="true"></span>
         <strong class="processing-title">Reading the photo…</strong>
-        <span class="processing-sub">This can take a few seconds.</span>
+        <span class="processing-sub" data-wait-note>This can take a few seconds. Keep this screen open.</span>
       </div>
     `, null, {
       locked: true,
@@ -130,14 +130,22 @@ export function createScanUi(ctx) {
     const activeToken = ++token;
     let controller = null;
     try { controller = new AbortController(); } catch { controller = null; }
-    showProcessing(activeToken, controller);
+    const layer = showProcessing(activeToken, controller);
 
     try {
       const apiKey = await store.getApiKey();
       if (activeToken !== token) return;
       if (!apiKey) { showNoKey(); return; }
 
-      const result = await readPagePhoto(file, { apiKey, signal: controller ? controller.signal : undefined });
+      const result = await readPagePhoto(file, {
+        apiKey,
+        signal: controller ? controller.signal : undefined,
+        onRetry: (attempt, total) => {
+          if (activeToken !== token) return;
+          const note = layer ? layer.querySelector('[data-wait-note]') : null;
+          if (note) note.textContent = `Google is busy. Trying again (${attempt} of ${total})…`;
+        },
+      });
       if (activeToken !== token) return;
 
       const [prices, aliases] = await Promise.all([store.listPriceItems(), store.listAliases()]);
