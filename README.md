@@ -4,6 +4,8 @@ A simple sales log for a small sari-sari store. It is a small web app for a phon
 
 This is **step 2**: the app core plus the online AI photo reader. You take a photo of the day's notebook page. An online AI (Google Gemini) reads the items, counts and prices. You answer a few short questions, check the list, and tap **Save day**. Nothing is saved until you tap **Save day**.
 
+Settings also saves one month of sales to a spreadsheet (CSV) and backs up all data on the phone to one JSON file, with a restore.
+
 ## Open the app
 
 The app is static files. It has no build step and no server.
@@ -61,9 +63,11 @@ Tap **Scan photo** on the Day screen for the day you want.
 
 The photo (as the shrunk JPEG) and the confirmed lines are saved together on the phone. That is the start of the offline training set.
 
-### Settings (the API key)
+### Settings (key, export and backup)
 
 The gear at the top right opens Settings. It is not part of the daily flow.
+
+#### Photo reader key
 
 - The app is a static web app. **The browser calls Google directly with your own API key.** There is no Tindahan server. Your key and the photo go from this phone to Google, and nowhere else.
 - **Google Gemini API key**: a secure field (dots). Tap **Show** / **Hide** to see it.
@@ -73,6 +77,35 @@ The gear at the top right opens Settings. It is not part of the daily flow.
 - **Open Google AI Studio** opens <https://aistudio.google.com/apikey> to make a free key.
 - Model used: `gemini-3.8-flash` (image input and JSON output on the free tier). The request sets `thinkingLevel: "low"` (the default is `medium`) for a faster answer, and asks for the fixed JSON shape `{ date, lines: [ { name_raw, count, price, confidence } ] }`. The answer is checked carefully before use.
 - With no saved key, **Scan photo** shows a friendly **Add your key in Settings** sheet with an **Open Settings** button. No error.
+
+#### Save to spreadsheet
+
+The **Backup and export** section in Settings has a **Save to spreadsheet** card.
+
+- Pick a **Month**. The current month is picked by default; other months with saved days are listed too.
+- Tap **Save to spreadsheet**. The app saves a CSV file named like `tindahan-sales-2026-12.csv`, with one row for each item on each saved day.
+- A green note shows the file name and says to look in the phone's **Downloads** folder (or the Files app). The browser chooses the folder.
+- Columns: **Date**, **Item**, **Qty**, **Price (₱)**, **Total (₱)**, **Note**. Dates are `YYYY-MM-DD`. Prices and totals are plain numbers, so Excel, Google Sheets and WPS can add them up. The headers keep the peso sign.
+- The file starts with a UTF-8 BOM (`EF BB BF`) and uses Windows (CRLF) line endings, so Excel shows ₱ correctly.
+- Sample days are not in the file. A month with no real saved days disables the button and says so.
+- Item names with a comma, a quote or a line break are quoted. Text that starts with `=`, `+`, `-` or `@` gets a leading `'`, so a spreadsheet does not run it as a formula.
+- A line that has no count (a missing count, or a line flagged `noCount: true`) gets its own row with blank **Qty** and **Total**, and `No count` in the **Note** column. A normal save always has a count because the scan asks for it, so this only shows for imported or hand-edited data.
+
+#### Back up everything
+
+- **Back up everything** saves one file named like `tindahan-backup-2026-12-28.json`. It holds every store from the phone: all days (sample days too), the price list, learned names, photos and settings.
+- **The Google key is not in the file.** The backup note says so. Keep the backup file safe and do not share it with your key.
+- A green note shows the file name and where it went (Downloads, or the Files app).
+- Your saved days live only in this browser on this phone. If you clear this site's data, or uninstall the app, the saved days and photos are lost. The backup file is the safe copy. Keep it in Google Drive or send it to Rui. Settings shows this warning in plain words.
+
+#### Restore from backup
+
+- Tap **Restore from backup** and pick a `tindahan-backup-*.json` file.
+- The app checks the file first. A wrong or damaged file shows a plain message and changes nothing.
+- If the file is good, a sheet titled **Restore this backup?** shows what is inside (saved days with the date range, items sold, photos, price list items, learned names), the file name and the backup date. It also says that the backup **replaces everything** on this phone and that the Google key stays on this phone.
+- **Yes, restore** replaces the five stores in one IndexedDB step, so a failure changes nothing. The Google key saved on this phone is put back and is never overwritten. **Cancel** closes the sheet and changes nothing.
+- After the restore, a **Backup restored** sheet shows the same summary. Tap **Done** to close it.
+- A backup from a newer app version is refused with a message to update the app first.
 
 ### Prices
 
@@ -113,7 +146,7 @@ To remove all sample data, tap **Clear sample data** on the notice. Your own ite
 
 ### Where is my data?
 
-All data is in the browser's IndexedDB on this phone: days, price list, the API key, learned names (aliases) and scanned photos. The only thing sent to another company is the shrunk photo and your key, sent to Google when you scan. If you clear the browser data for this site, or uninstall the app and clear its data, the data is lost.
+All data is in the browser's IndexedDB on this phone: days, price list, the API key, learned names (aliases) and scanned photos. The only thing sent to another company is the shrunk photo and your key, sent to Google when you scan. **If you clear this site's data in the browser, or uninstall the app, the saved days and photos are lost.** The backup file from **Settings → Back up everything** is the safe copy. The backup file does not include the Google key.
 
 ## Tests
 
@@ -127,28 +160,36 @@ node --test tests/*.test.mjs
 
 - `tests/scan.test.mjs`: reading the model answer, dates, names, matching, each rule (same price, price change, unsure name with guess and price hint, alias reuse, size question for two prices, new item name and price, same item on two lines, missing count), review edits, and the Dec 28 2026 page from `test-cases.md`.
 - `tests/gemini.test.mjs`: the request shape (inline image, JSON schema), the key only in the `x-goog-api-key` header (never in the URL or body), thinking parts skipped, the retry on busy (5xx) or dropped connections, and the friendly errors for a bad key, quota, server and network problems.
+- `tests/export.test.mjs`: the CSV rows (date order, month filter, sample days left out, rounding, quoting, formula guard, no-count rows, BOM and CRLF), the file name and the month list.
+- `tests/backup.test.mjs`: the backup file contents, the round trip (build → JSON → parse keeps every record the same), the Google key left out and stripped, the summary counts, and the plain errors for bad, damaged or newer files.
 
 The screens and sheets (Day, Prices, Dashboard, Settings, Add item, Edit item, New item, confirm, no-key, picker, reading, questions, review, and the day-saved celebration) were also checked in a real browser (Chromium) at 320 px, 375 px and 1280 px, with the Gemini call mocked. The mocked scan flow was run from photo pick to **Save day**: busy retry, questions, review, save and the check card. Reduced motion was checked too. Screenshots are in `qa/design-*.png` (not part of this repository).
+
+The Settings backup and export screens (spreadsheet card, backup card, restore card, empty month, bad file, **Restore this backup?** and **Backup restored**) were checked in real Chromium at 320 px and 375 px, with no sideways scroll and all buttons at least 44 px tall. Real downloads were made from the buttons: the CSV was read back (BOM, CRLF, columns, rows), and the backup file had no key. A restore was run from the downloaded backup file: the confirm sheet, **Cancel** (nothing changed), then **Yes, restore** (days, photo, learned name and price list came back; a day added after the backup and an extra price were gone; the saved key stayed). Screenshots are in `qa/export-*.png` (not part of this repository).
 
 ## Files
 
 ```
 index.html              Page shell, header gear, bottom tab bar
 css/styles.css          All styles (mobile-first)
+css/data.css            Styles for the backup and export cards and the restore sheets
 js/app.js               Screens, sheets and buttons (Day, Prices, Dashboard, Settings)
 js/scan-ui.js           Scan photo sheets: picker, reading, questions, review, save
 js/scan.js              Pure logic: parsing the AI answer, matching, questions, review
 js/gemini.js            Gemini REST call, prompt, JSON schema, errors, key test
 js/photo.js             Shrinks the photo on a canvas and makes a JPEG
 js/ai-reader.js         Facade: readPagePhoto(file) -> photo + answer text
-js/store.js             Rules for days, prices, settings, aliases, photos, totals, sample data
-js/db.js                Small IndexedDB wrapper (stores: days, priceItems, meta, aliases, photos)
-js/export.js            Training-data builder (version 2: days, price list, aliases, photos)
+js/store.js             Rules for days, prices, settings, aliases, photos, totals, sample data, backup read/replace
+js/db.js                Small IndexedDB wrapper (stores: days, priceItems, meta, aliases, photos; one-step replace)
+js/export.js            Monthly sales CSV export (and the training-data builder, version 2)
+js/backup.js            Backup file build/check/summary and file name (pure, no DOM)
+js/data-ui.js           Settings cards and sheets for spreadsheet export, backup and restore
+js/day-sheets.js        Add item, edit line and price list sheets (built for app.js)
 sw.js                   Service worker (offline cache of the app files)
 manifest.webmanifest    PWA manifest (name, icons, colors)
 icons/                  App icons (made with tools/make-icons.py)
 tools/make-icons.py     Draws the icons with plain Python
-tests/                  Node tests for scan logic and Gemini calls
+tests/                  Node tests for scan logic, Gemini calls, CSV export and backup
 ```
 
 ### Saved data shape
@@ -161,6 +202,25 @@ tests/                  Node tests for scan logic and Gemini calls
 - Alias (learned name): `{ key, raw, name, priceItemId, createdAt }` in the `aliases` store. `key` is the normalized text as written on the page (for example `m pula`).
 - Photo: `{ id, date, dataUrl, mimeType, width, height, createdAt }` in the `photos` store. `dataUrl` is a shrunk JPEG (longest edge 1800 px).
 - Meta: `{ key: "geminiKey", value: "<your key>" }` and `{ key: "seeded", value: true }` in the `meta` store.
+
+The saved data shapes above are unchanged by the export and backup work.
+
+Backup file (one JSON file from **Back up everything**):
+
+```json
+{
+  "app": "tindahan-sales",
+  "kind": "backup",
+  "version": 1,
+  "exportedAt": "2026-12-28T17:30:33.547Z",
+  "note": "Your Google Gemini key is not in this file.",
+  "data": { "days": [], "priceItems": [], "aliases": [], "photos": [], "meta": [] }
+}
+```
+
+- `data.meta` never has the `geminiKey` record. `parseBackup()` also removes a `geminiKey` from a hand-made file.
+- On restore, the five stores are replaced in one transaction. The phone's saved `geminiKey` record is put back afterwards.
+- The CSV from **Save to spreadsheet** has the header `Date,Item,Qty,Price (₱),Total (₱),Note` and one row per item line. The file starts with a UTF-8 BOM (`EF BB BF`) and uses CRLF line endings.
 
 `buildTrainingData()` in `js/export.js` returns version 2: confirmed non-sample days (with `source` and `photoId`), the user price list, aliases and the photos used by those days (with `dataUrl`). A download button can call it later.
 
