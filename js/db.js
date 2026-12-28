@@ -68,3 +68,20 @@ export async function dbDelete(storeName, key) {
     tx.onabort = () => reject(tx.error || new Error('Could not delete on this device.'));
   });
 }
+
+// Replace the contents of several stores in one step. If anything fails, nothing changes.
+export async function dbReplaceAll(stores) {
+  const db = await openDB();
+  const names = Object.keys(stores || {});
+  const tx = db.transaction(names, 'readwrite');
+  for (const name of names) {
+    const store = tx.objectStore(name);
+    store.clear();
+    for (const record of stores[name] || []) store.put(record);
+  }
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || new Error('Could not save on this device.'));
+    tx.onabort = () => reject(tx.error || new Error('Could not save on this device.'));
+  });
+}

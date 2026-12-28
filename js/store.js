@@ -491,7 +491,7 @@ const SAMPLE_PRICES = [
 const SAMPLE_DAYS = [
   { offset: 0, items: [['Skyflakes', 3], ['Nescafe 3in1 (S)', 4], ['C2', 2], ['Marlboro', 5]] },
   { offset: -1, items: [['Marlboro', 9], ['Skyflakes', 5], ['Lucky Me Pancit Canton', 4], ['Coke Mismo', 3]] },
-  { offset: -2, items: [['Nescafe 3in1 (S)', 6], ['Kopiko 3in1', 4], ['Piattos', 3], ['Bear Brand', 5]] },
+  { offset: -2, items: [['Nescafe 3in1 (S)', 6], ['Kopiko 3in1', 4], ['Piattos', 3], ['Brand 5']] },
 ];
 
 // Runs once on the very first start. Every sample record has sample: true.
@@ -560,4 +560,42 @@ export function summarizeDays(days) {
     .sort((a, b) => b.qty - a.qty || b.amount - a.amount || a.name.localeCompare(b.name))
     .slice(0, 5);
   return { total: round2(total), qty, perItem, bestSellers };
+}
+
+// ---------- backup data ----------
+
+// Everything on this phone for a backup file. The Google key is left out on purpose.
+export async function exportAllData() {
+  const [days, priceItems, aliases, photos, meta] = await Promise.all([
+    db.dbGetAll('days'),
+    db.dbGetAll('priceItems'),
+    db.dbGetAll('aliases'),
+    db.dbGetAll('photos'),
+    db.dbGetAll('meta'),
+  ]);
+  return {
+    days,
+    priceItems,
+    aliases,
+    photos,
+    meta: meta.filter((m) => m && m.key !== 'geminiKey'),
+  };
+}
+
+// Put a backup back. All stores are replaced in one step, so a failure changes nothing.
+// The Google key saved on this phone stays: it is never in a backup file.
+export async function restoreAllData(input) {
+  const data = input && input.data ? input.data : input;
+  if (!data || !Array.isArray(data.days)) throw new Error('This backup file is incomplete. Nothing was changed.');
+  const keyRecord = await db.dbGet('meta', 'geminiKey');
+  const meta = (Array.isArray(data.meta) ? data.meta : []).filter((m) => m && m.key && m.key !== 'geminiKey');
+  await db.dbReplaceAll({
+    days: data.days,
+    priceItems: Array.isArray(data.priceItems) ? data.priceItems : [],
+    aliases: Array.isArray(data.aliases) ? data.aliases : [],
+    photos: Array.isArray(data.photos) ? data.photos : [],
+    meta,
+  });
+  if (keyRecord) await db.dbPut('meta', keyRecord);
+  return { days: data.days.length };
 }

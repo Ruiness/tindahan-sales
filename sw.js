@@ -1,6 +1,6 @@
 // Service worker: caches the app shell so the app opens without internet.
 // Change CACHE_VERSION when you change any app file.
-const CACHE_VERSION = 'tindahan-sales-v5';
+const CACHE_VERSION = 'tindahan-sales-v6';
 const APP_SHELL = [
   './',
   './index.html',
@@ -14,6 +14,7 @@ const APP_SHELL = [
   './js/scan.js',
   './js/scan-ui.js',
   './js/export.js',
+  './js/backup.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
