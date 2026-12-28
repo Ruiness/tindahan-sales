@@ -28,6 +28,7 @@ test('request body has the inline image, the prompt and the fixed JSON schema', 
   assert.deepEqual(schema.properties.lines.items.required, ['name_raw', 'count', 'price', 'confidence']);
   assert.equal(schema.properties.lines.items.properties.count.nullable, true);
   assert.equal(schema.properties.lines.items.properties.price.nullable, true);
+  assert.deepEqual(req.generationConfig.thinkingConfig, { thinkingLevel: 'low' });
 });
 
 test('requestPageRead sends the key only in the x-goog-api-key header', async () => {
@@ -85,7 +86,7 @@ test('requestPageRead maps API errors to friendly codes', async () => {
   ];
   for (const [status, body, code] of cases) {
     await assert.rejects(
-      requestPageRead({ apiKey: 'test-key-value', photo: PHOTO, fetchImpl: async () => jsonResponse(status, body) }),
+      requestPageRead({ apiKey: 'test-key-value', photo: PHOTO, fetchImpl: async () => jsonResponse(status, body), retryDelays: [0, 0] }),
       (e) => e instanceof ReaderError && e.code === code && !e.message.includes('test-key-value'),
       `status ${status} should give ${code}`,
     );
@@ -95,12 +96,14 @@ test('requestPageRead maps API errors to friendly codes', async () => {
 test('requestPageRead handles timeout, network failure, broken JSON and a missing key', async () => {
   const abortErr = new Error('aborted');
   abortErr.name = 'AbortError';
+  let abortCalls = 0;
   await assert.rejects(
-    requestPageRead({ apiKey: 'k', photo: PHOTO, fetchImpl: async () => { throw abortErr; } }),
+    requestPageRead({ apiKey: 'k', photo: PHOTO, retryDelays: [0, 0], fetchImpl: async () => { abortCalls += 1; throw abortErr; } }),
     (e) => e.code === 'timeout',
   );
+  assert.equal(abortCalls, 1, 'a stopped read is not tried again');
   await assert.rejects(
-    requestPageRead({ apiKey: 'k', photo: PHOTO, fetchImpl: async () => { throw new TypeError('Failed to fetch'); } }),
+    requestPageRead({ apiKey: 'k', photo: PHOTO, retryDelays: [0, 0], fetchImpl: async () => { throw new TypeError('Failed to fetch'); } }),
     (e) => e.code === 'network',
   );
   await assert.rejects(
@@ -137,11 +140,68 @@ test('testGeminiKey uses a free GET and reports the result', async () => {
   const limited = await testGeminiKey('busy-key', async () => jsonResponse(429, { error: { message: 'quota' } }));
   assert.equal(limited.ok, true);
 
-  const offline = await testGeminiKey('any-key', async () => { throw new TypeError('Failed to fetch'); });
+  const offline = await testGeminiKey('any-key', async () => { throw new TypeError('Failed to fetch'); }, { retryDelays: [0] });
   assert.equal(offline.ok, false);
   assert.match(offline.message, /internet/i);
 
   const empty = await testGeminiKey('', okFetch);
   assert.equal(empty.ok, false);
   assert.match(empty.message, /Add your key/);
+});
+
+test('requestPageRead waits and tries again when Google is busy (5xx)', async () => {
+  const retries = [];
+  let calls = 0;
+  const fakeFetch = async () => {
+    calls += 1;
+    if (calls === 1) return jsonResponse(503, { error: { message: 'The model is overloaded.' } });
+    return jsonResponse(200, { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '{"date":null,"lines":[]}' }] } }] });
+  };
+  const text = await requestPageRead({
+    apiKey: 'k', photo: PHOTO, fetchImpl: fakeFetch, retryDelays: [0, 0],
+    onRetry: (attempt, total) => retries.push([attempt, total]),
+  });
+  assert.equal(calls, 2);
+  assert.equal(text, '{"date":null,"lines":[]}');
+  assert.deepEqual(retries, [[1, 2]]);
+});
+
+test('requestPageRead gives up after the retries and does not retry a quota or key error', async () => {
+  let busyCalls = 0;
+  await assert.rejects(
+    requestPageRead({ apiKey: 'k', photo: PHOTO, retryDelays: [0, 0], fetchImpl: async () => { busyCalls += 1; return jsonResponse(503, {}); } }),
+    (e) => e.code === 'server',
+  );
+  assert.equal(busyCalls, 3, 'one try plus two retries');
+
+  let quotaCalls = 0;
+  await assert.rejects(
+    requestPageRead({ apiKey: 'k', photo: PHOTO, retryDelays: [0, 0], fetchImpl: async () => { quotaCalls += 1; return jsonResponse(429, { error: { message: 'quota' } }); } }),
+    (e) => e.code === 'quota',
+  );
+  assert.equal(quotaCalls, 1, 'a quota error is not retried');
+});
+
+test('requestPageRead tries again after a dropped connection', async () => {
+  let calls = 0;
+  const fakeFetch = async () => {
+    calls += 1;
+    if (calls === 1) throw new TypeError('Failed to fetch');
+    return jsonResponse(200, { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '{"date":null,"lines":[]}' }] } }] });
+  };
+  const text = await requestPageRead({ apiKey: 'k', photo: PHOTO, fetchImpl: fakeFetch, retryDelays: [0] });
+  assert.equal(calls, 2);
+  assert.equal(text, '{"date":null,"lines":[]}');
+});
+
+test('testGeminiKey tries again when Google is busy', async () => {
+  let calls = 0;
+  const fakeFetch = async () => {
+    calls += 1;
+    if (calls === 1) return jsonResponse(503, { error: { message: 'overloaded' } });
+    return jsonResponse(200, { name: `models/${GEMINI_MODEL}` });
+  };
+  const res = await testGeminiKey('good-key', fakeFetch, { retryDelays: [0] });
+  assert.equal(calls, 2);
+  assert.deepEqual(res, { ok: true, message: 'The key works.' });
 });

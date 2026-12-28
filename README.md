@@ -46,7 +46,7 @@ This is the daily sales list.
 Tap **Scan photo** on the Day screen for the day you want.
 
 1. **Pick a photo**: **Take photo** (camera) or **Choose from gallery**.
-2. The photo is shrunk on the phone and sent to Google Gemini with your key. A short **Reading the photo…** sheet is shown. You can stop the read at any time.
+2. The photo is shrunk on the phone and sent to Google Gemini with your key. A short **Reading the photo…** sheet is shown. If Google is busy, the app waits and tries again by itself (2 more tries). You can stop the read at any time.
 3. **Answer the questions**, one at a time, with big **Yes** / **Change** buttons. **Change** opens the small form or the list of close matches.
    - **Date**: the date at the top of the page is read. If it is missing or unclear, the day you picked is kept and you are asked once. If the page shows a different date, you are asked once.
    - **Same item twice** on the page adds into one row.
@@ -71,7 +71,7 @@ The gear at the top right opens Settings. It is not part of the daily flow.
 - **Test key** checks the key with a free read-only call to the model. It uses the typed key, or the saved key if the field is empty.
 - **Remove key** deletes the key after a confirm. The saved days stay.
 - **Open Google AI Studio** opens <https://aistudio.google.com/apikey> to make a free key.
-- Model used: `gemini-3.8-flash` (image input and JSON output on the free tier). The request asks for the fixed JSON shape `{ date, lines: [ { name_raw, count, price, confidence } ] }` and the answer is checked carefully before use.
+- Model used: `gemini-3.8-flash` (image input and JSON output on the free tier). The request sets `thinkingLevel: "low"` (the default is `medium`) for a faster answer, and asks for the fixed JSON shape `{ date, lines: [ { name_raw, count, price, confidence } ] }`. The answer is checked carefully before use.
 - With no saved key, **Scan photo** shows a friendly **Add your key in Settings** sheet with an **Open Settings** button. No error.
 
 ### Prices
@@ -111,7 +111,7 @@ node --test tests/*.test.mjs
 ```
 
 - `tests/scan.test.mjs`: reading the model answer, dates, names, matching, each rule (same price, price change, unsure name with guess and price hint, alias reuse, size question for two prices, new item name and price, same item on two lines, missing count), review edits, and the Dec 28 2026 page from `test-cases.md`.
-- `tests/gemini.test.mjs`: the request shape (inline image, JSON schema), the key only in the `x-goog-api-key` header (never in the URL or body), thinking parts skipped, and the friendly errors for a bad key, quota, server and network problems.
+- `tests/gemini.test.mjs`: the request shape (inline image, JSON schema), the key only in the `x-goog-api-key` header (never in the URL or body), thinking parts skipped, the retry on busy (5xx) or dropped connections, and the friendly errors for a bad key, quota, server and network problems.
 
 The screens, the scan flow and the review were also checked in a real browser (Chromium) at 320 px, 375 px and desktop width, with the Gemini call mocked.
 
